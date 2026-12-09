@@ -1034,7 +1034,11 @@
 // v412: fix rotated 2D map drag / maxBounds / pinch-zoom / zoom-out teleportation
 //   near asymmetric border regions (e.g. Ramna) and rotated custom-canvas AABB
 //   clipping across Patrimoniu, Other Maps and APM heatmap layers.
-const CACHE_NAME = 'detectlab-v412-map-rotate-fix';
+// v413: LIDAR Scanner — punct nou în data/lidar_scanner_points.csv
+//   (46.851897, 22.989991, tranșee). DATA_URL are un ?v= nou, iar scriptul
+//   e re-versionat în index.html și PRECACHE_URLS ca instalările PWA să tragă
+//   CSV-ul proaspăt în loc de copia veche din app-shell cache.
+const CACHE_NAME = 'detectlab-v413-lidar-transee';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1959,6 +1963,9 @@ const PRECACHE_URLS = [
   // v150: blacklist persistent pentru cele cinci coordonate retrase.
   'js/lidar-scanner.js?v=20261002-remove-five-points',
   'js/lidar-scanner.js?v=20261020-3d-analysis-points',
+  // v413: punct nou „tranșee” în CSV; DATA_URL schimbat, deci PWA-ul
+  // trebuie să ia scriptul nou (și, prin el, CSV-ul re-fetch-uit).
+  'js/lidar-scanner.js?v=20261209-transee-point',
   // v140: „Amprenta Vegetației / Vegetation Fingerprint” (premium) — primul
   // substrat PPI din CLMS HR-VPP, cu tile-uri WMTS limitate la România.
   // v141: + substratul SGU (VPP LSLOPE, anual); v142: + SGD (VPP RSLOPE).
