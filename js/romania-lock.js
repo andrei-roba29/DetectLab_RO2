@@ -49,7 +49,14 @@
     };
 
     function safeGet(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
-    function safeSet(k, v) { try { window.localStorage.setItem(k, v); } catch (e) {} }
+    function safeSet(k, v) {
+        try { window.localStorage.setItem(k, v); } catch (e) {
+            // A silently failed write leaves the OLD value behind, so a
+            // “turned off” preference would come back on the next launch —
+            // make that visible instead of guessing later.
+            console.warn('[DetectLab] could not persist "' + k + '" — the preference will not survive a reload', e);
+        }
+    }
 
     // Romania is the only country: publish the same globals the old picker
     // wrote, so the search bar, layer filtering and the rest of map-app.js
@@ -120,10 +127,44 @@
         return state.hillshadeLayer;
     }
 
+    /* Is the overlay REALLY on the map? The checkbox — the only UI for this
+     * layer — must read the map, not the last requested state: a failed
+     * add/remove (or a layer that never got created) used to leave
+     * `hillshadeOn` claiming the opposite of what the tiles were doing. */
+    function hillshadeActuallyOn() {
+        var layer = state.hillshadeLayer;
+        if (!layer || !state.hillshadeOn) return false;
+        var map = state.map;
+        if (map && typeof map.hasLayer === 'function') {
+            try { return map.hasLayer(layer); } catch (e) { /* fall through */ }
+        }
+        return true;
+    }
+
+    /* Announce every state change so the ONE piece of UI for this overlay
+     * (the #arcgisBasemapHillshade checkbox built by js/map-app.js) follows
+     * the tiles instead of disagreeing with them. The reported Android-PWA
+     * defect — “the hillshade stays active even though it is turned off, and
+     * it comes back after the app is killed from the recents screen” — was
+     * exactly that disagreement: the boot restore ran deferred, AFTER the
+     * checkbox had synced once at creation, so a stored “on” put the tiles
+     * on the map while the box still read “off”. */
+    function announceHillshadeChange() {
+        try {
+            if (!document || typeof document.dispatchEvent !== 'function') return;
+            var Ctor = window.CustomEvent || (typeof CustomEvent === 'function' ? CustomEvent : null);
+            if (!Ctor) return;
+            document.dispatchEvent(new Ctor('detectlab:hillshade-change', {
+                detail: { on: hillshadeActuallyOn() }
+            }));
+        } catch (e) { /* a missing event never blocks the toggle itself */ }
+    }
+
     function setHillshade(on, opts) {
+        on = !!on;
         var map = state.map;
         var layer = on ? ensureHillshadeLayer() : state.hillshadeLayer;
-        state.hillshadeOn = !!on;
+        state.hillshadeOn = on;
         if (layer && map) {
             try {
                 if (on && !map.hasLayer(layer)) layer.addTo(map);
@@ -133,6 +174,7 @@
             }
         }
         if (!opts || opts.persist !== false) safeSet(HS_STORAGE_KEY, on ? '1' : '0');
+        announceHillshadeChange();
         return !!(on && layer);
     }
     window.toggleWorldHillshade = setHillshade;
@@ -150,17 +192,27 @@
                     detail: { iso: 'RO', name: 'Romania', bounds: RO_BOUNDS_WSEN }
                 }));
             } catch (e) {}
+            // Restore the persisted hillshade preference SYNCHRONOUSLY, while
+            // map-app.js's init is still running: the basemap control — the
+            // only UI for this overlay — is created LATER in that same
+            // synchronous run and syncs its checkbox from isHillshadeOn()
+            // exactly once, at creation. This restore used to sit in the
+            // deferred timeout below, which fires after that sync, so a
+            // stored “on” put the tiles on the map while the checkbox still
+            // read “off”. (The change event announced by setHillshade() would
+            // fix the same race on its own; doing it here as well means the
+            // checkbox is correct from its very first paint, whatever order
+            // future refactors introduce.)
+            try { if (safeGet(HS_STORAGE_KEY) === '1') setHillshade(true, { persist: false }); } catch (e) {}
             // filterLayersForCountry() is defined later in map-app.js's
             // synchronous init, so defer the RO layer-window filter.
             setTimeout(function () {
                 try {
                     if (typeof window.filterLayersForCountry === 'function') window.filterLayersForCountry('RO');
                 } catch (e) {}
-                // Restore a persisted hillshade preference.
-                try { if (safeGet(HS_STORAGE_KEY) === '1') setHillshade(true, { persist: false }); } catch (e) {}
             }, 0);
         },
         isLocked: function () { return true; },
-        isHillshadeOn: function () { return !!(state.hillshadeLayer && state.hillshadeOn); }
+        isHillshadeOn: function () { return hillshadeActuallyOn(); }
     };
 })();
