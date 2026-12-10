@@ -1038,7 +1038,17 @@
 //   (46.851897, 22.989991, tranșee). DATA_URL are un ?v= nou, iar scriptul
 //   e re-versionat în index.html și PRECACHE_URLS ca instalările PWA să tragă
 //   CSV-ul proaspăt în loc de copia veche din app-shell cache.
-const CACHE_NAME = 'detectlab-v413-lidar-transee';
+// v414: World Hillshade — the checkbox can no longer disagree with the map
+//   (Android PWA field report: “the hillshade base layer stays active even
+//   though it is turned off; killing the app from recents doesn’t clear it”).
+//   The persisted restore (detectlab_world_hillshade_v1) ran deferred, AFTER
+//   the basemap control had synced #arcgisBasemapHillshade once at creation,
+//   so a stored “on” put the tiles on screen while the box read “off”. The
+//   restore is now synchronous inside attach(), setHillshade() announces
+//   detectlab:hillshade-change, and map-app.js keeps the checkbox in step
+//   with the real layer (isHillshadeOn() now reads the map, not the last
+//   request). Re-tags js/romania-lock.js and js/map-app.js.
+const CACHE_NAME = 'detectlab-v414-hillshade-sync';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1081,7 +1091,10 @@ const PROTECTED_SITES_CACHE_KEY = 'protected-sites';
 // ── Static assets to pre-cache on install ──
 const PRECACHE_URLS = [
   // v399: Romanian Heritage sublayers (reader dependencies are local).
-  'js/map-app.js?v=20261114-pin-popup-fix',
+  // v414: World Hillshade checkbox/map sync (js/romania-lock.js +
+  //   js/map-app.js) — the build index.html now asks for.
+  'js/map-app.js?v=20261210-hillshade-sync',
+  'js/map-app.js?v=20261114-pin-popup-fix', // older installed shells
   'js/map-app.js?v=20261102-ro-heritage', // older installed shells
   'css/romania-heritage.css?v=20261102-ro-heritage',
   'js/romania-heritage.js?v=20261102-ro-heritage',
@@ -1984,7 +1997,8 @@ const PRECACHE_URLS = [
   // SceneView + canvas fallback) and country dock, in the documented load
   // order (gate → dock → map-app). The globe gate and country dock are retired
   // (Romania-only lock, js/romania-lock.js); only the current tag is listed.
-  'js/romania-lock.js?v=20261101-romania-only',
+  // v414: re-tagged for the World Hillshade checkbox/map sync fix.
+  'js/romania-lock.js?v=20261210-hillshade-sync',
   // v221: a TURNED map used to clip vector geometry away. L.Renderer derives the
   // box of every <svg> from the padded viewport corners through
   // containerPointToLayerPoint, which map-rotate.js un-rotates — so Leaflet

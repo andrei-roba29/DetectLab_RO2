@@ -3513,11 +3513,40 @@
                 hsLabel.appendChild(hsText);
                 hsBox.addEventListener('change', function () {
                     if (typeof window.toggleWorldHillshade === 'function') {
-                        try { window.toggleWorldHillshade(!!hsBox.checked); } catch (e) {}
+                        try {
+                            window.toggleWorldHillshade(!!hsBox.checked);
+                        } catch (e) {
+                            console.warn('[ArcGIS] world hillshade toggle failed:', e);
+                            // The tiles did not follow the tap — put the box
+                            // back where the overlay really is instead of
+                            // letting the UI lie about the map.
+                            try {
+                                hsBox.checked = !!(window.DetectLabRomaniaLock &&
+                                    window.DetectLabRomaniaLock.isHillshadeOn());
+                            } catch (e2) { /* keep whatever the user sees */ }
+                        }
                     }
                 });
                 // The hillshade overlay itself lives in js/romania-lock.js
                 // (window.toggleWorldHillshade); this checkbox is the only UI.
+                // romania-lock announces EVERY state change of the overlay
+                // (the boot restore, a scriptable toggle) as
+                // detectlab:hillshade-change — follow it so the checkbox can
+                // never disagree with the tiles. It used to sync once, at
+                // creation, while the restore ran deferred afterwards: a
+                // stored “on” then put the hillshade on screen with the box
+                // reading “off” — the reported Android-PWA defect where the
+                // hillshade “stays active even though turned off” and returns
+                // after the app is killed from the recents screen.
+                document.addEventListener('detectlab:hillshade-change', function () {
+                    try {
+                        if (window.DetectLabRomaniaLock) {
+                            // Assigning .checked never fires 'change', so this
+                            // cannot loop back into the toggle above.
+                            hsBox.checked = !!window.DetectLabRomaniaLock.isHillshadeOn();
+                        }
+                    } catch (e) { /* a missing control must not break the map */ }
+                });
 
                 /* ── folding / unfolding ─────────────────────────────────── */
                 function setListOpen(open) {
