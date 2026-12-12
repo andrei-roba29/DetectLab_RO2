@@ -31,7 +31,7 @@
 
     var LONG_PRESS_MS = 550;
     var MOVE_TOLERANCE_PX = 10;
-    var MAX_OFFSET_M = 3000;               /* 3 km projected: room for larger alignment corrections */
+    var MAX_OFFSET_M = 6000;               /* 6 km projected: double the previous alignment range */
     var STORAGE_KEY = 'dlHistShift.v1';
     var HIST_GROUPS = { 'hist-free': true, 'hist-premium': true, 'hist-sat': true };
     /* Layers that are historical but whose live URL is not the registry URL
@@ -70,6 +70,7 @@
     }
     function t(key) { return (COPY[lang()] || COPY.ro)[key] || COPY.en[key] || key; }
 
+    var shiftRevision = 0;
     var state = {
         map: null,
         enabled: false,
@@ -81,6 +82,12 @@
         press: null,                  /* long-press bookkeeping */
         suppressContextMenu: false
     };
+    /* If the viewer grouped layers before this module loaded, a non-zero
+     * saved offset still forces its first post-load collect to rebuild them. */
+    if (Object.keys(state.offsets).some(function (pane) {
+        var offset = state.offsets[pane] || {};
+        return (Number(offset.x) || 0) !== 0 || (Number(offset.y) || 0) !== 0;
+    })) shiftRevision = 1;
 
     function loadOffsets() {
         try {
@@ -180,34 +187,92 @@
         var o = state.offsets[pane];
         return o ? { x: Number(o.x) || 0, y: Number(o.y) || 0 } : { x: 0, y: 0 };
     }
-    function metersPerPixel() {
+    function metersPerPixel(zoom) {
         var map = state.map;
-        var z = map && typeof map.getZoom === 'function' ? map.getZoom() : 0;
+        var z = zoom != null && isFinite(Number(zoom)) ? Number(zoom)
+            : (map && typeof map.getZoom === 'function' ? Number(map.getZoom()) : 0);
+        if (!isFinite(z)) z = 0;
         return M_PER_PX_Z0 / Math.pow(2, z);
     }
-    function applyPane(pane) {
+    function setZooming(pane, enabled) {
+        var map = state.map;
+        if (!map || typeof map.getPane !== 'function') return;
+        var el = map.getPane(pane);
+        if (!el || !el.classList) return;
+        if (enabled) el.classList.add('hist-shift-zooming');
+        else el.classList.remove('hist-shift-zooming');
+    }
+    function applyPane(pane, zoom) {
         var map = state.map;
         if (!map || typeof map.getPane !== 'function') return;
         var el = map.getPane(pane);
         if (!el) return;
         var o = getOffset(pane);
-        var mpp = metersPerPixel();
+        var mpp = metersPerPixel(zoom);
         var dx = o.x / mpp, dy = o.y / mpp;
         el.style.transform = (dx || dy)
             ? 'translate(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px)' : '';
     }
+    function eachPane(fn) {
+        var panes = {};
+        Object.keys(state.offsets).forEach(function (pane) { panes[pane] = true; });
+        Object.keys(state.targets).forEach(function (pane) { panes[pane] = true; });
+        Object.keys(panes).forEach(fn);
+    }
     function applyAll() {
-        Object.keys(state.offsets).forEach(applyPane);
-        Object.keys(state.targets).forEach(applyPane);
+        eachPane(function (pane) { applyPane(pane); });
+    }
+    function onZoom(ev) {
+        /* Leaflet's touch handler changes the map zoom continuously and fires
+         * `zoom` with { pinch: true }; it does not emit zoomanim for every
+         * finger move. Keep the projected offset in step with that live scale. */
+        if (!(ev && ev.pinch)) return;
+        var map = state.map;
+        var zoom = map && typeof map.getZoom === 'function' ? Number(map.getZoom()) : NaN;
+        if (!isFinite(zoom)) return;
+        eachPane(function (pane) {
+            setZooming(pane, false);
+            applyPane(pane, zoom);
+        });
+    }
+    function onZoomAnim(ev) {
+        var zoom = ev && Number(ev.zoom);
+        if (!isFinite(zoom)) return;
+        /* Animated wheel/double-click zooms ease the pane's translation from
+         * the old pixel offset to the new one in lockstep with Leaflet's tile
+         * transform. Any pinch-settle animation uses the same path after its
+         * continuous `zoom` events have tracked the finger position. */
+        var animate = !(ev && ev.pinch);
+        eachPane(function (pane) {
+            setZooming(pane, animate);
+            applyPane(pane, zoom);
+        });
+    }
+    function onZoomEnd() {
+        eachPane(function (pane) { setZooming(pane, false); });
+        applyAll();
     }
     function setOffset(pane, dxM, dyM) {
         if (!pane) return null;
         var clamped = clampOffset(Number(dxM) || 0, Number(dyM) || 0);
+        var previous = getOffset(pane);
+        var changed = previous.x !== clamped.x || previous.y !== clamped.y;
         state.offsets[pane] = clamped;
+        if (changed) shiftRevision += 1;
         saveOffsets();
         applyPane(pane);
         paintPanel();
+        if (changed) announceShift(pane);
         return clamped;
+    }
+    function announceShift(pane) {
+        try {
+            var EventCtor = root.CustomEvent || (typeof CustomEvent === 'function' ? CustomEvent : null);
+            if (!EventCtor || typeof root.dispatchEvent !== 'function') return;
+            root.dispatchEvent(new EventCtor('detectlab:historical-shift', {
+                detail: { pane: pane, revision: shiftRevision }
+            }));
+        } catch (e) { /* a missing CustomEvent never blocks the 2D map */ }
     }
     function reset(pane) { return setOffset(pane || state.selectedPane, 0, 0); }
 
@@ -409,9 +474,13 @@
         });
         if (typeof map.on === 'function') {
             map.on('layeradd layerremove', function () { discover(); applyAll(); if (state.panel && state.panel.style.display !== 'none') paintPanel(); });
-            /* The pixel size of a metre changes with zoom: re-assert every
-             * saved offset so the layer stays on the same geographic shift. */
-            map.on('zoomend moveend', applyAll);
+            /* Keep the projected-metre offset attached throughout Leaflet's
+             * zoom animation, not just after zoomend. Pinch emits live `zoom`
+             * events; wheel/double-click transitions use `zoomanim`. */
+            map.on('zoom', onZoom);
+            map.on('zoomanim', onZoomAnim);
+            map.on('zoomend', onZoomEnd);
+            map.on('moveend', applyAll);
         }
         discover();
         applyAll();
@@ -425,7 +494,7 @@
     }
 
     var api = {
-        VERSION: '2026-10-31-hist-shift-v3',
+        VERSION: '2026-12-12-hist-shift-v6-zoom-animation',
         MAX_OFFSET_M: MAX_OFFSET_M,
         LONG_PRESS_MS: LONG_PRESS_MS,
         attach: attach,
@@ -433,6 +502,7 @@
         setEnabled: setEnabled,
         isEnabled: isEnabled,
         getOffset: getOffset,
+        getRevision: function () { return shiftRevision; },
         setOffset: setOffset,
         reset: reset,
         showPanel: showPanel,

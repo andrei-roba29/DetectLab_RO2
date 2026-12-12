@@ -22,6 +22,7 @@ class FakeEl {
         const self = this;
         this.classList = {
             add(c) { self._classes.add(c); },
+            remove(c) { self._classes.delete(c); },
             toggle(c, force) { if (force) self._classes.add(c); else self._classes.delete(c); },
             contains(c) { return self._classes.has(c); }
         };
@@ -77,13 +78,15 @@ const dragging = {
     enable() { this._on = true; }
 };
 const mapHandlers = {};
+let mapZoom = 12;
 const map = {
     dragging,
     getContainer() { return container; },
-    getZoom() { return 12; },
+    getZoom() { return mapZoom; },
     eachLayer(fn) { layers.slice().forEach(fn); },
     getPane(name) { return paneEls[name] || null; },
-    on(evt, fn) { evt.split(' ').forEach(e => { (mapHandlers[e] = mapHandlers[e] || []).push(fn); }); }
+    on(evt, fn) { evt.split(' ').forEach(e => { (mapHandlers[e] = mapHandlers[e] || []).push(fn); }); },
+    fire(evt, data) { (mapHandlers[evt] || []).slice().forEach(fn => fn(data || {})); }
 };
 function tileLayer(pane, layersOpt, z) {
     paneEl(pane, z);
@@ -99,6 +102,7 @@ const DEFS = {
     'austrian': { id: 'hist.austrian', group: 'hist-free', title: { ro: 'Harta Austriacă', en: 'Austrian Map' } }
 };
 const store = {};
+const shiftEvents = [];
 const win = {
     _dlMap: map,
     _currentLang: 'ro',
@@ -111,6 +115,8 @@ const win = {
         getItem(k) { return store[k] || null; },
         setItem(k, v) { store[k] = v; }
     },
+    CustomEvent: class FakeCustomEvent { constructor(type, options) { this.type = type; this.detail = options && options.detail; } },
+    dispatchEvent(event) { shiftEvents.push(event); return true; },
     setTimeout, clearTimeout, setInterval, clearInterval
 };
 const sandbox = { window: win, document: documentFake, console };
@@ -120,6 +126,25 @@ vm.runInContext(read('js/hist-shift.js'), sandbox, { filename: 'js/hist-shift.js
 const HS = win.DetectLabHistShift;
 assert.ok(HS, 'DetectLabHistShift exported');
 
+// Persisted offsets must be visible to the mirror even when hist-shift.js is
+// loaded after the 3D deck has already created a cached descriptor.
+const restoredWin = Object.assign({}, win, {
+    _dlMap: null,
+    setInterval() { return 0; },
+    clearInterval() {},
+    localStorage: {
+        getItem(k) { return k === 'dlHistShift.v1' ? JSON.stringify({ pane_austrian: { x: 125, y: -75 } }) : null; },
+        setItem() {}
+    }
+});
+const restoredSandbox = { window: restoredWin, document: documentFake, console };
+restoredSandbox.globalThis = restoredSandbox;
+vm.createContext(restoredSandbox);
+vm.runInContext(read('js/hist-shift.js'), restoredSandbox, { filename: 'js/hist-shift-restored.js' });
+assert.strictEqual(restoredWin.DetectLabHistShift.getOffset('pane_austrian').x, 125);
+assert.ok(restoredWin.DetectLabHistShift.getRevision() > 0,
+    'an existing non-zero saved offset seeds a non-zero mirror revision');
+
 (async function () {
     // Discovery: free + premium historical layers, basemap excluded, topmost first
     const targets = HS.activeTargets();
@@ -128,30 +153,77 @@ assert.ok(HS, 'DetectLabHistShift exported');
     assert.strictEqual(targets[1].defId, 'hist.austrian');
     console.log('  ✓ free + premium historical layers discovered from the live map');
 
-    // Larger corrections now work unchanged beyond the old 300 m limit.
-    assert.strictEqual(HS.MAX_OFFSET_M, 3000, 'alignment range increased to 3 km');
-    const larger = HS.setOffset('pane_wig100k', 1200, -1600);
-    assert.strictEqual(JSON.stringify(larger), JSON.stringify({ x: 1200, y: -1600 }));
+    // The historical-map alignment range is doubled from 3 km to 6 km.
+    assert.strictEqual(HS.MAX_OFFSET_M, 6000, 'alignment range doubled to 6 km');
+    const revisionBefore = HS.getRevision();
+    const eventCountBeforeMove = shiftEvents.length;
+    const larger = HS.setOffset('pane_wig100k', 4000, 0);
+    assert.strictEqual(JSON.stringify(larger), JSON.stringify({ x: 4000, y: 0 }),
+        'a correction beyond the old 3 km cap is accepted');
+    assert.ok(HS.getRevision() > revisionBefore, 'a real offset change increments the mirror revision');
+    assert.strictEqual(shiftEvents.length, eventCountBeforeMove + 1,
+        'a real offset change notifies an open 3D mirror');
+    assert.strictEqual(shiftEvents[eventCountBeforeMove].type, 'detectlab:historical-shift');
+    assert.strictEqual(shiftEvents[eventCountBeforeMove].detail.pane, 'pane_wig100k');
+    assert.strictEqual(shiftEvents[eventCountBeforeMove].detail.revision, HS.getRevision());
+    const revisionAfterMove = HS.getRevision();
+    HS.setOffset('pane_wig100k', 4000, 0);
+    assert.strictEqual(HS.getRevision(), revisionAfterMove, 'writing the same offset does not churn the mirror revision');
+    assert.strictEqual(shiftEvents.length, eventCountBeforeMove + 1,
+        'writing the same offset does not send a redundant 3D notification');
     assert.strictEqual(JSON.stringify(JSON.parse(store['dlHistShift.v1'])['pane_wig100k']),
         JSON.stringify(larger), 'larger correction persists without truncation');
     const diagonal = HS.setOffset('pane_wig100k', -6000, 8000);
-    assert.ok(Math.abs(diagonal.x + 1800) < 1e-9 && Math.abs(diagonal.y - 2400) < 1e-9,
-        'diagonal clamp preserves direction and caps magnitude, not individual axes');
+    assert.ok(Math.abs(diagonal.x + 3600) < 1e-9 && Math.abs(diagonal.y - 4800) < 1e-9,
+        'diagonal clamp preserves direction and caps magnitude at 6 km, not individual axes');
     for (const file of ['index.html', 'sw.js']) {
-        assert.ok(read(file).includes('js/hist-shift.js?v=20261031-hist-shift-range'),
+        assert.ok(read(file).includes('js/hist-shift.js?v=20261212-hist-shift-zoom'),
             file + ' loads the extended-range module');
     }
 
     // Excessive offsets are still capped at MAX_OFFSET_M.
     const clamped = HS.setOffset('pane_wig100k', 10000, 0);
-    assert.ok(Math.abs(Math.hypot(clamped.x, clamped.y) - HS.MAX_OFFSET_M) < 1e-9, 'offset clamped to 3 km');
+    assert.ok(Math.abs(Math.hypot(clamped.x, clamped.y) - HS.MAX_OFFSET_M) < 1e-9, 'offset clamped to 6 km');
     HS.setOffset('pane_wig100k', 100, -50);
     const saved = JSON.parse(store['dlHistShift.v1']);
     assert.strictEqual(JSON.stringify(saved['pane_wig100k']), JSON.stringify({ x: 100, y: -50 }), 'offset persisted to localStorage');
     const mpp = 156543.03392 / Math.pow(2, 12);
-    assert.ok(paneEls['pane_wig100k'].style.transform.includes('translate(' + (100 / mpp).toFixed(1) + 'px'),
-        'metre offset becomes a pixel pane transform at current zoom: ' + paneEls['pane_wig100k'].style.transform);
-    console.log('  ✓ offset clamped, persisted, applied as zoom-scaled pane transform');
+    const shiftedPane = paneEls['pane_wig100k'];
+    assert.ok(shiftedPane.style.transform.includes('translate(' + (100 / mpp).toFixed(1) + 'px'),
+        'metre offset becomes a pixel pane transform at current zoom: ' + shiftedPane.style.transform);
+
+    const mpp13 = 156543.03392 / Math.pow(2, 13);
+    map.fire('zoomanim', { zoom: 13 });
+    assert.ok(shiftedPane.classList.contains('hist-shift-zooming'),
+        'animated Leaflet zoom marks shifted panes for the matching CSS transition');
+    assert.ok(shiftedPane.style.transform.includes('translate(' + (100 / mpp13).toFixed(1) + 'px'),
+        'zoomanim targets the offset in pixels for the destination zoom before zoomend');
+    mapZoom = 13;
+    map.fire('zoomend');
+    assert.ok(!shiftedPane.classList.contains('hist-shift-zooming'),
+        'zoomend removes the temporary transition class after Leaflet settles');
+    assert.ok(shiftedPane.style.transform.includes('translate(' + (100 / mpp13).toFixed(1) + 'px'),
+        'settled pane offset agrees with the animated destination');
+
+    const pinchZoom = 13.5;
+    const mppPinch = 156543.03392 / Math.pow(2, pinchZoom);
+    mapZoom = pinchZoom;
+    map.fire('zoom', { pinch: true });
+    assert.ok(!shiftedPane.classList.contains('hist-shift-zooming'),
+        'live pinch zoom updates immediately without a competing CSS transition');
+    assert.ok(shiftedPane.style.transform.includes('translate(' + (100 / mppPinch).toFixed(1) + 'px'),
+        'live pinch zoom scales the offset at the current fractional zoom');
+    const mpp14 = 156543.03392 / Math.pow(2, 14);
+    map.fire('zoomanim', { zoom: 14 });
+    assert.ok(shiftedPane.classList.contains('hist-shift-zooming'),
+        'pinch settle uses the regular transition to the snapped zoom level');
+    assert.ok(shiftedPane.style.transform.includes('translate(' + (100 / mpp14).toFixed(1) + 'px'),
+        'pinch settle targets the final zoom offset');
+    mapZoom = 14;
+    map.fire('zoomend');
+    mapZoom = 12;
+    map.fire('zoomend');
+    console.log('  ✓ offset clamped, persisted, and held at the same projected position through zoom transitions');
 
     // Long-press reveals the panel/switch
     const tileTarget = new FakeEl('div');
@@ -176,8 +248,9 @@ assert.ok(HS, 'DetectLabHistShift exported');
     container.fire('pointerdown', { isPrimary: true, pointerId: 3, clientX: 0, clientY: 0, target: tileTarget });
     container.fire('pointermove', { pointerId: 3, clientX: 100000, clientY: 0 });
     container.fire('pointerup', { pointerId: 3 });
-    assert.ok(Math.hypot(HS.getOffset(HS._state.selectedPane).x, HS.getOffset(HS._state.selectedPane).y) <= HS.MAX_OFFSET_M + 1e-9,
-        'huge drag remains clamped');
+    const hugeDragOffset = HS.getOffset(HS._state.selectedPane);
+    assert.ok(Math.abs(Math.hypot(hugeDragOffset.x, hugeDragOffset.y) - HS.MAX_OFFSET_M) < 1e-9,
+        'huge drag reaches the 6 km limit without exceeding it');
     console.log('  ✓ excessive drags are clamped — the sheet cannot be lost');
 
     // Lock: switch OFF keeps the position, base dragging returns
@@ -246,10 +319,16 @@ assert.ok(HS, 'DetectLabHistShift exported');
 
     // Static wiring
     const index = read('index.html'), sw = read('sw.js'), css = read('css/hist-shift.css');
-    assert.ok(index.includes('js/hist-shift.js?v=20261031-hist-shift-range'), 'index loads hist-shift');
-    assert.ok(index.includes('css/hist-shift.css?v=20261014-hist-shift'), 'index loads hist-shift css');
-    assert.ok(sw.includes("'js/hist-shift.js?v=20261031-hist-shift-range'"), 'sw precaches hist-shift');
+    assert.ok(index.includes('js/hist-shift.js?v=20261212-hist-shift-zoom'), 'index loads hist-shift');
+    assert.ok(index.includes('css/hist-shift.css?v=20261212-hist-shift-zoom'), 'index loads hist-shift css');
+    assert.ok(sw.includes("'js/hist-shift.js?v=20261212-hist-shift-zoom'"), 'sw precaches hist-shift');
+    assert.ok(sw.includes("'css/hist-shift.css?v=20261212-hist-shift-zoom'"), 'sw precaches zoom-transition styles');
+    assert.ok(sw.includes("const CACHE_NAME = 'detectlab-v417-hist-shift-zoom'"),
+        'the PWA shell cache is bumped for the zoom-transition fix');
     assert.ok(css.includes('.hist-shift-panel'), 'panel styles present');
+    assert.ok(css.includes('.leaflet-zoom-anim .hist-shift-zooming') &&
+        css.includes('transform 0.25s cubic-bezier(0, 0, 0.25, 1)'),
+        'shifted panes follow Leaflet zoom transitions with the same timing and easing');
     console.log('  ✓ wiring (index / service worker / css)');
     console.log('✅ test-hist-shift.js passed');
 })().catch(e => { console.error(e); process.exit(1); });

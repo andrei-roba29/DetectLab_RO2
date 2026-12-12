@@ -44,7 +44,25 @@ const fakeCanvas = function (width, height) {
     canvas.getContext = function (kind) {
         if (kind !== '2d') return null;          /* Node has no WebGL: keep the probe honest */
         return {
-            drawImage: function (image) { alloc().set(image._pixels.slice(0, canvas.width * canvas.height * 4)); },
+            drawImage: function (image, dx, dy, dw, dh) {
+                const source = image._pixels || new Uint8ClampedArray(0);
+                const sourceWidth = image.width || canvas.width;
+                const sourceHeight = image.height || canvas.height;
+                dx = Number(dx) || 0; dy = Number(dy) || 0;
+                dw = Number(dw) || sourceWidth; dh = Number(dh) || sourceHeight;
+                const target = alloc();
+                for (let sy = 0; sy < sourceHeight; sy += 1) {
+                    for (let sx = 0; sx < sourceWidth; sx += 1) {
+                        const tx = Math.floor(dx + sx * dw / sourceWidth);
+                        const ty = Math.floor(dy + sy * dh / sourceHeight);
+                        if (tx < 0 || ty < 0 || tx >= canvas.width || ty >= canvas.height) continue;
+                        const from = (sy * sourceWidth + sx) * 4;
+                        const to = (ty * canvas.width + tx) * 4;
+                        if (from + 3 < source.length) target.set(source.subarray(from, from + 4), to);
+                    }
+                }
+            },
+            clearRect: function (x, y, w, h) { if (x === 0 && y === 0 && w >= canvas.width && h >= canvas.height) alloc().fill(0); },
             getImageData: function (x, y, w, h) { return { data: alloc().slice(), width: w, height: h }; },
             putImageData: function (frame) { alloc().set(frame.data); }
         };
@@ -79,8 +97,8 @@ const mirrorSource = read('js/map3d-mirror.js');
 const skin = read('css/map3d-terrain.css');
 
 const TAG = '20261019-tile-order';              /* MapLibre itself (coveringTiles patch) */
-const TAG_3D = '20261030-lidar-photo-3d';       /* mirror (canvas tiles)          */
-const TAG_VIEWER = '20261121-3d-twist-owns'; /* viewer (js)                     */
+const TAG_3D = '20261212-historical-shift-3d'; /* mirror + pane-offset compositor */
+const TAG_VIEWER = '20261212-historical-shift-3d'; /* viewer (js)                     */
 const TAG_CSS = '20261102-report-lidar-window';      /* viewer skin (css)              */
 const TAG_FOCUS = '20261102-lidar-disc-zoom-anchor'; /* LiDAR focus (3D, one disc)   */
 const TAG_REGISTRY = '20261030-walachia';       /* shared registry (historical maps) */
@@ -215,6 +233,12 @@ const TAG_REGISTRY = '20261030-walachia';       /* shared registry (historical m
         addEventListener() {}, removeEventListener() {},
         location: { search: '' }
     };
+    let mirrorShift = { x: 0, y: 0 };
+    let mirrorShiftRevision = 0;
+    windowStub.DetectLabHistShift = {
+        getOffset: function (pane) { return pane === 'pane_hist' ? mirrorShift : { x: 0, y: 0 }; },
+        getRevision: function () { return mirrorShiftRevision; }
+    };
     windowStub.window = windowStub;
 
     /* A minimal Leaflet: enough for `instanceof`, panes and a tile layer that
@@ -222,6 +246,12 @@ const TAG_REGISTRY = '20261030-walachia';       /* shared registry (historical m
     function Base(options) { this.options = options || {}; }
     function TileLayer(url, options) { Base.call(this, options); this._url = url; }
     TileLayer.prototype = Object.create(Base.prototype);
+    function ImageOverlay(url, bounds, options) {
+        Base.call(this, options);
+        this._url = url;
+        this._initialBounds = bounds || null;
+    }
+    ImageOverlay.prototype = Object.create(Base.prototype);
     /* A vector that draws itself, like the 20 000 polylines of the Roman roads. */
     function Path(options) { Base.call(this, options); }
     Path.prototype = Object.create(Base.prototype);
@@ -248,7 +278,7 @@ const TAG_REGISTRY = '20261030-walachia';       /* shared registry (historical m
     TileLayer.prototype.getOpacity = function () { return 0.72; };
     windowStub.L = {
         TileLayer: TileLayer,
-        Marker: function () {}, ImageOverlay: function () {}, SVGOverlay: function () {},
+        Marker: function () {}, ImageOverlay: ImageOverlay, SVGOverlay: function () {},
         VideoOverlay: function () {}, GeoJSON: function () {}, Path: Path,
         LayerGroup: LayerGroup, FeatureGroup: FeatureGroup, MarkerClusterGroup: null,
         stamp: function (layer) { layer._leaflet_id = layer._leaflet_id || 'x1'; return layer._leaflet_id; }
@@ -302,6 +332,65 @@ const TAG_REGISTRY = '20261030-walachia';       /* shared registry (historical m
     assert(mirror.layerByKey('2d.L77') === layer, 'layerByKey() hands the dl2d:// protocol its Leaflet layer');
     assert(collected.signature.indexOf('raster:2d.L77:640:72') === 0,
         'the signature carries kind, order and opacity (so a change triggers a re-sync)');
+
+    const originalBounds = {
+        isValid: function () { return true; }, getWest: function () { return 25; },
+        getSouth: function () { return 45; }, getEast: function () { return 26; }, getNorth: function () { return 46; }
+    };
+    layer.options.bounds = originalBounds;
+    mirrorShift = { x: 1000, y: 500 };
+    mirrorShiftRevision += 1;
+    const shiftedRaster = mirror.describe(layer, map, {});
+    const mercatorY = function (lat) {
+        const r = 6378137;
+        const rad = Math.max(-85.05112878, Math.min(85.05112878, lat)) * Math.PI / 180;
+        return r * Math.log(Math.tan(Math.PI / 4 + rad / 2));
+    };
+    const shiftedWestM = (shiftedRaster.bounds[0] - 25) * Math.PI / 180 * 6378137;
+    assert(shiftedRaster.shift.x === 1000 && shiftedRaster.shift.y === 500 &&
+           Math.abs(shiftedWestM - 1000) < 0.01 &&
+           Math.abs((mercatorY(45) - mercatorY(shiftedRaster.bounds[1])) - 500) < 0.01,
+        'historical raster offsets translate its 3D bounds by the same projected east/south metres as the 2D pane');
+    const shiftedSignature = mirror.collect(map).signature;
+    mirrorShift = { x: 1010, y: 500 };
+    mirrorShiftRevision += 1;
+    assert(mirror.collect(map).signature !== shiftedSignature,
+        'a saved-pane offset change alters the mirror signature and triggers a 3D resync');
+
+    const imageBounds = {
+        getSouthWest: function () { return { lat: 45, lng: 25 }; },
+        getNorthEast: function () { return { lat: 46, lng: 26 }; }
+    };
+    const imageOverlay = new ImageOverlay('https://images.example.test/historic.png', imageBounds,
+        { pane: 'pane_hist', name: 'Historical sheet' });
+    imageOverlay._leaflet_id = 'HIMG';
+    const shiftedImage = mirror.describe(imageOverlay, map, {});
+    const imageStart = shiftedImage.coordinates[0];
+    assert(shiftedImage.kind === 'image' && shiftedImage.shift.x === 1010 &&
+           Math.abs(((imageStart[0] - 25) * Math.PI / 180 * 6378137 * Math.cos(0)) - 1010) < 0.01 &&
+           Math.abs((mercatorY(46) - mercatorY(imageStart[1])) - 500) < 0.01,
+        'image-overlay corners use the same projected-metre translation as historical raster tiles');
+
+    /* Groups can cache a whole historical layer; a shift revision must bust
+     * that bundle cache as well as the top-level descriptor signature. */
+    const groupedHistory = new FeatureGroup([layer], { pane: 'pane_hist' });
+    groupedHistory._leaflet_id = 'HG';
+    const groupedHistoryMap = {
+        getPane: function () { return pane; },
+        eachLayer: function (fn) { fn(groupedHistory); },
+        hasLayer: function () { return true; }
+    };
+    mirrorShift = { x: 25, y: -10 };
+    mirrorShiftRevision += 1;
+    const historyGroupFirst = mirror.collect(groupedHistoryMap);
+    mirrorShift = { x: 50, y: -10 };
+    mirrorShiftRevision += 1;
+    const historyGroupSecond = mirror.collect(groupedHistoryMap);
+    assert(historyGroupFirst.items[0].shift.x === 25 && historyGroupSecond.items[0].shift.x === 50 &&
+           historyGroupFirst.signature !== historyGroupSecond.signature,
+        'a shift invalidates cached group descriptors, not just loose historical layers');
+    mirrorShift = { x: 0, y: 0 };
+    mirrorShiftRevision += 1;
 
     /* ── the layers the 2D stylesheet blends, and the Roman-roads group ──── */
 
@@ -762,6 +851,127 @@ const TAG_REGISTRY = '20261030-walachia';       /* shared registry (historical m
     assert(untouched[3] === 255 && untouched[0] === 0, 'a layer without a blend class is passed through untouched');
     assert(viewApi._setSourceData('m3d-2d-2d.R1-src', null) === false,
         'setSourceData() is inert while no 3D map is open (it never throws at the caller)');
+
+    /* The live dl2d protocol samples source tiles at the inverse projected
+     * historical offset, not at the original z/x/y. Positive east/south
+     * offsets therefore pull pixels from the western/northern neighbours. */
+    const shiftTestOriginalMap = viewWindow._dlMap;
+    const histTileLayer = new viewWindow.L.TileLayer('https://tiles.example.test/historic', {
+        name: 'Historical sheet', pane: 'pane_hist'
+    });
+    histTileLayer._leaflet_id = 'HIST';
+    viewWindow.DetectLabHistShift = {
+        getOffset: function (pane) { return pane === 'pane_hist' ? { x: 1000, y: 500 } : { x: 0, y: 0 }; },
+        getRevision: function () { return 1; }
+    };
+    viewWindow._dlMap = {
+        getPane: function () { return { style: { zIndex: '640' }, ownerDocument: null }; },
+        eachLayer: function (fn) { fn(histTileLayer); },
+        hasLayer: function () { return true; }
+    };
+    viewApi._mirror();
+    const registeredProtocols = {};
+    viewApi._registerProtocols({ addProtocol: function (name, handler) { registeredProtocols[name] = handler; } });
+    const fetchedShiftTiles = [];
+    let blankOneShiftFetch = false;
+    viewWindow.fetch = function (url) {
+        fetchedShiftTiles.push(String(url));
+        const blankResponse = blankOneShiftFetch && /\/14\/1000\/1000$/.test(String(url));
+        if (blankResponse) blankOneShiftFetch = false;
+        const match = String(url).match(/\/(\d+)\/(\d+)\/(\d+)$/);
+        assert(match, 'the shifted tile path resolves a concrete source tile URL');
+        const sourceX = Number(match[2]), sourceY = Number(match[3]);
+        const pixels = new Uint8ClampedArray(256 * 256 * 4);
+        const red = sourceX === 999 ? 40 : 80;
+        const green = sourceY === 999 ? 10 : 20;
+        for (let i = 0; i < pixels.length; i += 4) {
+            pixels[i] = red; pixels[i + 1] = green; pixels[i + 3] = 255;
+        }
+        return Promise.resolve({
+            ok: true, status: 200,
+            headers: { get: function (name) { return blankResponse && name === 'X-Map3D-Tile' ? 'blank' : null; } },
+            arrayBuffer: function () { return Promise.resolve(pixels.buffer); }
+        });
+    };
+    const shiftedTileUrl = 'dl2d://2d.HIST/14/1000/1000';
+    const shiftedTileResult = await registeredProtocols.dl2d({ url: shiftedTileUrl }, null);
+    const shiftedPixels = new Uint8ClampedArray(shiftedTileResult.data);
+    const pixelAt = function (x, y) { return (y * 256 + x) * 4; };
+    assert(fetchedShiftTiles.length === 4 &&
+           fetchedShiftTiles.some(function (url) { return /\/14\/999\/999$/.test(url); }) &&
+           fetchedShiftTiles.some(function (url) { return /\/14\/1000\/1000$/.test(url); }),
+        'a sub-tile east/south shift fetches the overlapping west/north source tiles and their neighbours');
+    assert(shiftedPixels[pixelAt(0, 0)] === 40 && shiftedPixels[pixelAt(0, 0) + 1] === 10 &&
+           shiftedPixels[pixelAt(250, 250)] === 80 && shiftedPixels[pixelAt(250, 250) + 1] === 20,
+        'the stitched output places source tile pixels at the adjusted 3D geography');
+    await registeredProtocols.dl2d({ url: shiftedTileUrl }, null);
+    assert(fetchedShiftTiles.length === 4,
+        'the translated tile cache serves a repeated target tile without four more fetches');
+
+    const beforeBlankTile = fetchedShiftTiles.length;
+    blankOneShiftFetch = true;
+    const partiallyBlankTileUrl = 'dl2d://2d.HIST/14/1001/1001';
+    await registeredProtocols.dl2d({ url: partiallyBlankTileUrl }, null);
+    const afterBlankTile = fetchedShiftTiles.length;
+    assert(afterBlankTile === beforeBlankTile + 4,
+        'a proxy blank leaves a transparent patch while the remaining source tiles still compose');
+    await registeredProtocols.dl2d({ url: partiallyBlankTileUrl }, null);
+    assert(fetchedShiftTiles.length === afterBlankTile + 4,
+        'a translated output containing a proxy blank is not cached as if it were complete');
+
+    const errorsBeforeAbort = viewApi.status().errors.length;
+    const originalShiftFetch = viewWindow.fetch;
+    viewWindow.fetch = function () {
+        return Promise.reject(Object.assign(new Error('cancelled shifted tile'), { name: 'AbortError' }));
+    };
+    await assert.rejects(registeredProtocols.dl2d({ url: 'dl2d://2d.HIST/14/1002/1002' }, null),
+        function (error) { return error && error.name === 'AbortError'; });
+    assert.strictEqual(viewApi.status().errors.length, errorsBeforeAbort,
+        'MapLibre cancellation is not reported as a historical-tile failure');
+    viewWindow.fetch = originalShiftFetch;
+    viewWindow._dlMap = shiftTestOriginalMap;
+    viewWindow.DetectLabHistShift = {
+        getOffset: function () { return { x: 0, y: 0 }; }, getRevision: function () { return 0; }
+    };
+
+    /* EPSG:2180 historical WMS sheets must retain the registry's server-side
+     * bbox reprojection route, and that already-proxied URL must not be wrapped
+     * in a second ?u= proxy request by the WMS fallback. */
+    const epsgLayer = new viewWindow.L.TileLayer('https://pastmaps.cenagis.edu.pl/geoserver/ihpan/wms', {
+        name: 'German Empire Map', pane: 'pane_hist', layers: 'ihpan:kdr_2180', version: '1.3.0'
+    });
+    epsgLayer._dlDefId = 'cenagis.kdr';
+    epsgLayer._leaflet_id = 'KDR';
+    viewWindow.DetectLabHistShift = {
+        getOffset: function (pane) { return pane === 'pane_hist' ? { x: 1000, y: 500 } : { x: 0, y: 0 }; },
+        getRevision: function () { return 2; }
+    };
+    viewWindow._dlMap = {
+        getPane: function () { return { style: { zIndex: '640' }, ownerDocument: null }; },
+        eachLayer: function (fn) { fn(epsgLayer); },
+        hasLayer: function () { return true; }
+    };
+    viewApi._mirror();
+    const reprojectedRequests = [];
+    viewWindow.fetch = function (url) {
+        reprojectedRequests.push(String(url));
+        const pixels = new Uint8ClampedArray(256 * 256 * 4);
+        for (let i = 3; i < pixels.length; i += 4) pixels[i] = 255;
+        return Promise.resolve({
+            ok: true,
+            headers: { get: function () { return null; } },
+            arrayBuffer: function () { return Promise.resolve(pixels.buffer); }
+        });
+    };
+    await registeredProtocols.dl2d({ url: 'dl2d://2d.KDR/14/1000/1000' }, null);
+    assert(reprojectedRequests.length === 4 && reprojectedRequests.every(function (url) {
+        return url.indexOf('/api/map3d/tile?layer=cenagis.kdr&z=14&') === 0 && url.indexOf('?u=') === -1;
+    }), 'shifted EPSG:2180 WMS tiles use the registry reprojection proxy exactly once');
+    viewWindow._dlMap = shiftTestOriginalMap;
+    viewWindow.DetectLabHistShift = {
+        getOffset: function () { return { x: 0, y: 0 }; }, getRevision: function () { return 0; }
+    };
+    viewWindow.fetch = originalShiftFetch;
 
     /* A layer the deck budget leaves out must explain itself, once: the
      * complaint that starts this whole section. */

@@ -13,7 +13,7 @@ exagerat; ții apăsat din nou și oprești switch-ul → LOCK, poziția rămân
 2. **Switch ON (mod mutare):** handler-ul `dragging` al hărții de bază e
    dezactivat, iar drag-ul pe ecran mută harta istorică selectată (implicit
    cea de deasupra; poate fi aleasă din lista din panou). Deplasarea maximă
-   e **3 km** (magnitudine, EPSG:3857) — permite corecții mai mari de
+   e **6 km** (magnitudine, EPSG:3857) — permite corecții mai mari de
    georeferențiere, păstrând o limită de siguranță.
 3. **Long-press din nou / switch OFF / × = LOCK:** drag-ul revine la harta de
    bază, iar poziția rămâne. Deplasarea e salvată per strat în
@@ -33,11 +33,28 @@ ArcGIS sau imagine. Deplasarea e ținută în **metri proiectați**, nu pixeli,
 așa că poziția geografică rămâne aceeași la orice zoom.
 
 API: `window.DetectLabHistShift` — `attach/activeTargets/setEnabled/
-isEnabled/getOffset/setOffset/reset/showPanel`, `MAX_OFFSET_M = 3000`.
+isEnabled/getOffset/getRevision/setOffset/reset/showPanel`, `MAX_OFFSET_M = 6000`.
 
 Regresie: `node test-hist-shift.js` (descoperire gratuit+premium, clamp,
 persistență, long-press, drag, lock, reset). Asset-uri versionate
 `20261014-hist-shift`, cache SW `v205-hist-shift`.
+
+## Deplasarea istorică în 3D
+
+Viewer-ul principal MapLibre (`js/map3d-terrain.js`) citește același offset
+EPSG:3857 per pane. Straturile raster sunt servite prin `dl2d://`: fiecare tile
+3D e reconstruit din tile-urile-sursă suprapuse la poziția invers transformată,
+cu aceeași cerere Leaflet / proxy, apoi compus într-un tile transparent la noua
+poziție geografică. Limitele raster și colțurile `ImageOverlay` sunt mutate în
+Web Mercator, iar schimbarea offsetului declanșează sincronizarea 3D și
+reîncarcă sursa fără să modifice offsetul salvat sau transformarea 2D.
+
+Această integrare vizează deck-ul MapLibre al viewer-ului 3D disponibil în
+pagina principală; offsetul salvat este păstrat și folosit la următoarea
+sincronizare sau deschidere.
+
+Regresii: `node test-hist-shift.js` și `node test-map3d-terrain.js` — inclusiv
+cazurile de raster, imagine, cache de grup și compunerea tile-urilor.
 
 **Corecție (2026-10-20):** mutarea nu funcționa deloc dacă sliderul
 stratului era adăugat pe ecranul principal — `isUiTarget()` potrivea cu
@@ -50,3 +67,14 @@ Vezi `HIST_SHIFT_DOCKED_SLIDER.md` (asset
 proiectați EPSG:3857), în orice direcție. Pozițiile deja salvate rămân
 valabile; lock-ul și resetarea nu se schimbă. Asset JS
 `20261031-hist-shift-range`, cache SW `v344-hist-shift-range`.
+
+**Extindere (2026-12-12):** limita s-a dublat de la 3 km la **6 km**
+(magnitudine în EPSG:3857); deplasările salvate anterior rămân neschimbate.
+Asset JS `20261212-hist-shift-3d`, cache PWA `v416-hist-shift-3d`.
+
+**Corecție zoom (2026-12-12):** în timpul zoomului animat, offsetul în pixeli
+este interpolat cu aceeași durată și curbă de easing ca tile-urile Leaflet;
+zoomul pinch actualizează offsetul la fiecare eveniment `zoom`, apoi animă
+ajustarea la nivelul final. Astfel, foaia nu mai alunecă temporar spre poziția
+inițială între nivelurile de zoom. Asset-uri `20261212-hist-shift-zoom`, cache
+PWA `v417-hist-shift-zoom`.

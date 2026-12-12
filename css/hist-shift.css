@@ -50,6 +50,16 @@
     margin-top: 7px; font-size: 0.66rem; line-height: 1.35;
     color: rgba(245, 240, 235, 0.6);
 }
+/* Leaflet scales its .leaflet-zoom-animated tile/image containers over 250 ms.
+   Historical panes have their own screen-pixel translate, so interpolate that
+   translate with the same easing; otherwise the sheet drifts toward its
+   unshifted position until zoomend reapplies the new pixels-per-metre value. */
+.leaflet-zoom-anim .hist-shift-zooming {
+    -webkit-transition: -webkit-transform 0.25s cubic-bezier(0, 0, 0.25, 1);
+    -moz-transition: -moz-transform 0.25s cubic-bezier(0, 0, 0.25, 1);
+    transition: transform 0.25s cubic-bezier(0, 0, 0.25, 1);
+}
+
 /* În modul mutare, harta arată că drag-ul mișcă suprapunerea, nu baza. */
 .hist-shift-active { cursor: move !important; }
 .hist-shift-active .leaflet-tile-container,

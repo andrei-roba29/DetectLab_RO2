@@ -12,13 +12,15 @@ The shared desktop/PWA guide in `js/tutorial.js` now has 13 steps, fully in Roma
 8. Point/radius analysis actions and interpretation
 9. APM Next-Gen MANUAL, heatmap, very-high outlines and GeoJSON
 10. APM Next-Gen TRAIN, Romanian data/CSV, periods, validation and down-weighted sites
-11. Historical-map long-press alignment, 3 km shift, lock, persistence, reset and the separate Other maps workflow
+11. Historical-map long-press alignment, 6 km shift, lock, persistence, reset and the separate Other maps workflow
 12. Search, paired controls, temporal comparisons, minimised windows and offline limitations
 13. Performance tips and the existing video
 
 Feature steps use keyboard-focusable, internally scrolling cards rather than activating tools. They do not run an analysis, enter 3D, toggle layers, or prompt for Premium/login. Existing targeted control steps and their panel lifecycle are retained. Navigation dots now have localised chapter titles and an active-step accessibility state.
 
-`index.html` and the service-worker precache use `js/tutorial.js?v=20261101-expanded-guide`; the guide introduced shell cache `detectlab-v365-expanded-guide` (subsequent fixes advance the shell version). This requires the normal frontend deployment; no backend or database change is needed.
+**Update (2026-12-12):** Historical-map alignment was doubled from 3 km to 6 km, and the tutorial now documents the new limit. `index.html` and the service-worker precache use `js/tutorial.js?v=20261212-hist-shift-6km`; the shell cache is now `detectlab-v417-hist-shift-zoom` after the zoom-transition alignment fix.
+
+`index.html` and the service-worker precache originally used `js/tutorial.js?v=20261101-expanded-guide`; the guide introduced shell cache `detectlab-v365-expanded-guide` (subsequent fixes advance the shell version). This requires the normal frontend deployment; no backend or database change is needed.
 
 ## Verification
 

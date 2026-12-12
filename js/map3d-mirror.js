@@ -54,7 +54,7 @@
      * importing the module must never be fatal. */
     if (!root) return;
 
-    var VERSION = '2026-10-21-lidar-canvas-tiles-v1';
+    var VERSION = '2026-12-12-historical-map-shift-3d-v1';
 
     /* Leaflet's own pane z-index defaults — used when a layer has no pane. */
     var PANE_Z = {
@@ -437,6 +437,27 @@
             } catch (e2) { /* ignore */ }
         }
         return PANE_Z[name] || 400;
+    }
+
+    /* `hist-shift.js` stores its drag in projected metres per pane. 3D needs
+     * that same ground offset, not Leaflet's transient CSS pixel transform. */
+    function shiftForPane(pane) {
+        if (!pane) return null;
+        try {
+            var tool = root.DetectLabHistShift;
+            if (!tool || typeof tool.getOffset !== 'function') return null;
+            var offset = tool.getOffset(pane);
+            var x = Number(offset && offset.x), y = Number(offset && offset.y);
+            if (!isFinite(x) || !isFinite(y) || (!x && !y)) return null;
+            return { x: x, y: y };
+        } catch (e) { return null; }
+    }
+
+    function shiftRevision() {
+        try {
+            var tool = root.DetectLabHistShift;
+            return tool && typeof tool.getRevision === 'function' ? Number(tool.getRevision()) || 0 : 0;
+        } catch (e) { return 0; }
     }
 
     /* ── classification ───────────────────────────────────────────────────── */
@@ -859,6 +880,38 @@
         return Object.keys(types);
     }
 
+    /* ── historical alignment in projected metres ────────────────────────── */
+    function shiftedLatLng(coord, shift) {
+        if (!Array.isArray(coord) || coord.length < 2 || !shift) return coord;
+        var lng = Number(coord[0]), lat = Number(coord[1]);
+        if (!isFinite(lng) || !isFinite(lat)) return coord;
+        var radius = EARTH_CIRCUMFERENCE / (2 * Math.PI);
+        var latRad = clampLat(lat) * Math.PI / 180;
+        var x = radius * lng * Math.PI / 180 + Number(shift.x || 0);
+        /* HistShift's CSS y is screen-down: a positive value moves south. */
+        var y = radius * Math.log(Math.tan(Math.PI / 4 + latRad / 2)) - Number(shift.y || 0);
+        var shiftedLng = x / radius * 180 / Math.PI;
+        var shiftedLat = (2 * Math.atan(Math.exp(y / radius)) - Math.PI / 2) * 180 / Math.PI;
+        return [shiftedLng, shiftedLat].concat(coord.slice(2));
+    }
+
+    function shiftedCoordinates(coordinates, shift) {
+        if (!shift || !Array.isArray(coordinates)) return coordinates;
+        return coordinates.map(function (coord) { return shiftedLatLng(coord, shift); });
+    }
+
+    function shiftedBounds(bounds, shift) {
+        if (!shift || !Array.isArray(bounds) || bounds.length < 4) return bounds;
+        var corners = [
+            [bounds[0], bounds[1]], [bounds[0], bounds[3]],
+            [bounds[2], bounds[1]], [bounds[2], bounds[3]]
+        ].map(function (coord) { return shiftedLatLng(coord, shift); });
+        var lngs = corners.map(function (coord) { return coord[0]; });
+        var lats = corners.map(function (coord) { return coord[1]; });
+        return [Math.min.apply(Math, lngs), Math.min.apply(Math, lats),
+            Math.max.apply(Math, lngs), Math.max.apply(Math, lats)];
+    }
+
     /* ── image overlays ───────────────────────────────────────────────────── */
     function overlayCoordinates(layer) {
         try {
@@ -1232,6 +1285,36 @@
     }
 
     /**
+     * Compose the source tiles for one translated raster tile. `tiles` contain
+     * `{ column, row, data }` where column/row are 0 or 1 relative to the
+     * source tile at the upper-left. Positive subTileX/Y mean the source image
+     * must be sampled to the right/down (the historical sheet itself moved
+     * right/down on the 2D map).
+     */
+    function composeShiftedTile(tiles, size, subTileX, subTileY) {
+        size = Math.max(1, Number(size) || 256);
+        subTileX = Number(subTileX) || 0;
+        subTileY = Number(subTileY) || 0;
+        var canvas = newCanvas(size, size);
+        if (!canvas) return Promise.reject(new Error('cannot translate a raster tile (no canvas)'));
+        var ctx = canvas.getContext('2d');
+        if (!ctx) return Promise.reject(new Error('cannot translate a raster tile (no 2D context)'));
+        if (ctx.clearRect) ctx.clearRect(0, 0, size, size);
+        return Promise.all((tiles || []).map(function (tile) {
+            return tile && tile.data ? toCanvas(tile.data, size) : Promise.resolve(null);
+        })).then(function (images) {
+            (tiles || []).forEach(function (tile, index) {
+                var image = images[index];
+                if (!tile || !image) return;
+                var x = (Number(tile.column) || 0) * size - subTileX;
+                var y = (Number(tile.row) || 0) * size - subTileY;
+                ctx.drawImage(image, x, y, size, size);
+            });
+            return canvasToBytes(canvas);
+        });
+    }
+
+    /**
      * Render one tile through the Leaflet layer itself.
      * Resolves with the PNG bytes, exactly as the 2D map would have drawn them.
      */
@@ -1366,6 +1449,7 @@
         var def = defFor(layer);
         var pane = paneNameOf(map, layer);
         var lidar = lidarTag(layer, def);
+        var shift = shiftForPane(pane);
         var base = {
             key: keyOf(layer),
             kind: kind,
@@ -1384,6 +1468,7 @@
             cors: def ? (def.cors || 'unknown') : 'unknown',
             interactive: !!(layer.options && layer.options.interactive)
         };
+        if (shift && (kind === 'raster' || kind === 'image')) base.shift = shift;
 
         if (kind === 'group') return null;                  /* children are mirrored */
 
@@ -1399,6 +1484,7 @@
                     bounds = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
                 }
             } catch (e) { bounds = null; }
+            if (bounds && shift) bounds = shiftedBounds(bounds, shift);
             var size = 256;
             try { if (layer.getTileSize) size = layer.getTileSize().x || 256; } catch (e) { size = 256; }
             /* A tile layer may have no URL at all: the country LiDAR modules
@@ -1440,7 +1526,7 @@
             if (!picture || !picture.url || !picture.coordinates) return null;
             return Object.assign(base, {
                 url: String(picture.url),
-                coordinates: picture.coordinates,
+                coordinates: shift ? shiftedCoordinates(picture.coordinates, shift) : picture.coordinates,
                 label: base.label || 'image overlay'
             });
         }
@@ -1450,7 +1536,11 @@
             var url = layer._url || (layer._image && layer._image.src) ||
                 (layer._img && (layer._img.currentSrc || layer._img.src)) || '';
             if (!coordinates || !url) return null;
-            return Object.assign(base, { url: String(url), coordinates: coordinates, label: base.label || 'image overlay' });
+            return Object.assign(base, {
+                url: String(url),
+                coordinates: shift ? shiftedCoordinates(coordinates, shift) : coordinates,
+                label: base.label || 'image overlay'
+            });
         }
 
         if (kind === 'video') {
@@ -1745,7 +1835,8 @@
             last ? stamp(last) : '',
             paneZIndex(map, layer),
             opacityOf(layer),
-            styleStamp(first)
+            styleStamp(first),
+            shiftRevision()
         ].join('|');
         if (cache && cache.stamp === cacheKey && cache.depth === depth) {
             cache.items.forEach(function (item) { out.push(item); });
@@ -1859,7 +1950,10 @@
             var size = 0;
             if (i.geojson) size = (i.geojson.features || []).length;
             if (i.kind === 'image') size = String(i.url).length;
-            return [i.kind, i.key, i.z, Math.round((i.opacity == null ? 1 : i.opacity) * 100), size, i.stamp || ''].join(':');
+            var parts = [i.kind, i.key, i.z, Math.round((i.opacity == null ? 1 : i.opacity) * 100), size, i.stamp || ''];
+            if (i.shift) parts.push('shift=' + (Number(i.shift.x) || 0).toFixed(3) + ',' +
+                (Number(i.shift.y) || 0).toFixed(3));
+            return parts.join(':');
         }).join('|');
     }
 
@@ -1916,6 +2010,7 @@
         isRotated: isRotated,
         errors: function () { return Object.assign({}, failures); },
         renderTile: renderTile,
+        composeShiftedTile: composeShiftedTile,
         retintTile: retintTile,
         blendPixels: blendPixels,
         invalidate: invalidate,

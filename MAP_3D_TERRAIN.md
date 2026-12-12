@@ -318,8 +318,8 @@ never from the layer provider — a WMS only ever contributes flat imagery.
    catalogue/selection code the 2D layer uses and drapes the products it returns. Gaps
    between passes are real (no imagery there).
 5. **Image overlays** (e.g. the free “Harta Iosefină” sheet) are mirrored from Leaflet at
-   runtime — the 3D source uses the exact bounds Leaflet is using; no georeferencing is
-   invented.
+   runtime — the 3D source uses the exact corners Leaflet is using. A saved historical
+   pane offset is applied to those corners in EPSG:3857, just as it is to raster tiles.
 6. **Provider 4xx/5xx**: the proxy answers a **transparent 1×1 PNG labelled
    `X-Map3D-Tile: blank`** instead of an error, so one broken provider cannot blank the
    whole 3D view; the viewer's `.status()` diagnostics retain the failing host.
@@ -738,6 +738,41 @@ layers, back to the disc with both layers still ticked, untick/re-tick re-planni
 point pick, and the confirm that downloads the sum of both plans. §4d-quater-bis asserts
 the viewer half on a real deck: no `bounds`, an uncapped `maxzoom`, both sources drawn, and
 a tile on the far side of the world served live instead of being blanked.
+
+### 6.4.4 Historical-map alignment in the 3D mirror
+
+`hist-shift.js` persists each historical pane's offset in EPSG:3857 metres and
+applies it to the pane as a zoom-scaled CSS translation in 2D. The MapLibre deck
+now consumes that same offset:
+
+* **Raster layers** use the live `dl2d://` route even when registry-backed. For each
+  requested target tile, the viewer samples the original pyramid at the inverse
+  offset, fetches the one to four source tiles that overlap it, preserves the
+  layer's URL builder / CORS / proxy and blend path, and composites those pixels
+  into a transparent output tile. The 3D map therefore sees the historical sheet
+  at its shifted ground position rather than the unshifted source coordinates.
+* **Bounds** are translated in Web Mercator too, so bounded sources follow the
+  moved sheet. If the footprint changes, the MapLibre source is rebuilt; if only
+  the offset changes, its tile template is force-refreshed. The compositor cache
+  is keyed by source URLs, offset and tile coordinates, and bounded to 32 MiB / 80
+  output tiles.
+* **Image overlays** (including custom `_dl3dImage()` sources) have each of their
+  four corners translated in projected metres. Their existing URL, rotation and
+  saved 2D offset are not rewritten.
+* `DetectLabHistShift` increments a revision and emits
+  `detectlab:historical-shift` when a saved offset changes. The mirror includes the
+  shift in its signature and group-cache key; an open MapLibre view re-syncs
+  immediately (with the signature poll as a safety net). Reopening 3D uses the
+  already-saved offset. The 2D drag/lock behavior and `localStorage` format remain
+  unchanged. In 2D, the pane translation also interpolates alongside Leaflet's
+  animated tile zoom; pinch zoom updates at each intermediate zoom event.
+
+This applies to the **MapLibre terrain deck**, the 3D viewer currently wired in
+`index.html`.
+
+Regression coverage: `test-hist-shift.js` verifies revision/update behavior;
+`test-map3d-terrain.js` covers translated raster bounds, image corners, cached
+historical groups, inverse tile selection, pixel stitching and tile-cache reuse.
 
 ### 6.5 Raster refresh in a running 3D view
 
