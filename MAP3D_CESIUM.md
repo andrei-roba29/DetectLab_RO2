@@ -1,4 +1,11 @@
-# “Cesium” — the alternative 3D engine (quantized-mesh terrain)
+# “Cesium” — archived notes for the former quantized-mesh experiment
+
+> **Not active in the current app.** As of 2026-12-12, `index.html` offers the
+> MapLibre terrain deck only; there is no Cesium engine in the shipped viewer.
+> Historical-map offsets are mirrored by MapLibre, not Cesium. If a separate
+> Cesium engine is restored, its current design has no mirrored historical
+> overlays, shifted or otherwise. The notes below record the former experiment
+> and are not a current setup or verification guide.
 
 Date: 2026-10-24 · Files: `js/layer-registry.js`, `js/map3d-terrain.js`,
 `css/map3d-terrain.css`, `index.html` (unchanged tags), `sw.js` (unchanged)

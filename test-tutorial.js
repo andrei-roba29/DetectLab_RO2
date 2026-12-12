@@ -133,7 +133,7 @@ function featureCopy(id) {
     ['lidar3d', ['Whole layers', '1 km radius', 'not height measurements', 'numeric DTM']],
     ['apmmanual', ['Premium', '1–10 km', 'weight 0', 'GeoJSON', 'not calibrated']],
     ['apmtrain', ['50 km', 'Romanian', 'CSV', 'All periods', 'AUC/Kvamme', 'down-weighted']],
-    ['historical', ['half a second', '3 km', 'Reset position', 'CORONA', 'Other maps']],
+    ['historical', ['half a second', '6 km', 'Reset position', 'CORONA', 'Other maps']],
     ['tricks', ['two vertical controls', 'switches off only', '100 km²', '10 days']]
 ].forEach(([id, snippets]) => {
     const copy = featureCopy(id);

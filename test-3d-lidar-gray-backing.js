@@ -19,7 +19,7 @@ assert(translations.includes("lidar_disable_transparency: 'Dezactivează transpa
 assert(css.includes('body.is-3d .lidar-gray-backing-option'));
 for (const asset of ['js/map3d-terrain.js', 'js/translations.js', 'css/map3d-terrain.css']) {
     const tag = asset.endsWith('.css') ? '20261102-report-lidar-window'
-        : asset === 'js/map3d-terrain.js' ? '20261121-3d-twist-owns'
+        : asset === 'js/map3d-terrain.js' ? '20261212-historical-shift-3d'
         : '20261102-ro-heritage';
     assert(html.includes(`${asset}?v=${tag}`));
     assert(sw.includes(`${asset}?v=${tag}`));
@@ -38,7 +38,8 @@ const map = {
 let discCalls = 0;
 const context = {
     map, document: { getElementById: id => controls[id] },
-    state: { focus: { scope: 'disc', mask: { lat: 45, lng: 25, radiusKm: 1 }, bounds: [24, 44, 26, 46] }, sourceData: {}, status: {} },
+    state: { focus: { scope: 'disc', mask: { lat: 45, lng: 25, radiusKm: 1 }, bounds: [24, 44, 26, 46] },
+        sourceData: {}, sourceTiles: {}, sourceBounds: {}, sourceShift: {}, status: {}, rendered: {}, bound: {} },
     MIRROR: { disc: { geojson(mask) { discCalls++; return { type: 'FeatureCollection', mask: { ...mask }, features: [] }; } } },
     focusMatches: () => true, focusScope: f => f.scope, planForLayer: () => null,
     rasterTilesFor: () => ['dl2d://test'], photoInfoFor: () => null,
@@ -46,10 +47,16 @@ const context = {
 };
 // Execute the actual renderer and its data-upload helper with a mock MapLibre map.
 vm.createContext(context);
-vm.runInContext(viewer.slice(viewer.indexOf('    function setSourceData('), viewer.indexOf('    /* setTiles()')) +
-    viewer.slice(viewer.indexOf('    /* A solid backing belongs'), viewer.indexOf('    /**\n     * The tile template of a mirrored raster layer.')), context);
+vm.runInContext(
+    viewer.slice(viewer.indexOf('    function removeRendered('), viewer.indexOf('    /* MapLibre re-parses')) +
+    viewer.slice(viewer.indexOf('    function setSourceData('), viewer.indexOf('    /* setTiles()')) +
+    viewer.slice(viewer.indexOf('    /* A solid backing belongs'), viewer.indexOf('    /**\n     * The tile template of a mirrored raster layer.')),
+    context);
 function render(key, opacity) {
-    return context.renderRaster({ id: 'layer-' + key, item: { key, lidarKey: 'lidar.' + key, opacity, kind: 'raster' } });
+    const id = 'layer-' + key;
+    const rendered = context.renderRaster({ id, item: { key, lidarKey: 'lidar.' + key, opacity, kind: 'raster' } });
+    context.state.rendered[id] = rendered;
+    return rendered;
 }
 let result = render('ro2m', 1);
 assert.deepStrictEqual(Array.from(result.layerIds), ['layer-ro2m']);

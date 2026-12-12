@@ -1,7 +1,7 @@
-// Regression test — mobile PWA: the last card of the PREMIUM historical-maps
-// accordion (today "Alte hărți / Other maps"; the Galiția & Lodomeria 1855
-// card and the eight UK historical maps precede it) must never be clipped by
-// the panel's animated max-height.
+// Regression test — mobile PWA: the last static section of the PREMIUM
+// historical-maps accordion (the CENAGIS catalog after Galicia and the UK
+// historical maps) must never be clipped by the panel's animated max-height.
+// The separate free "Other maps" row remains last in its own accordion.
 //
 // Background:
 //   · v1 of the bug: hardcoded max-height 1000px + overflow:hidden cut the
@@ -67,10 +67,9 @@ assert.match(mapApp, /if \(panel\._subLayersReleaseTimer\) \{[\s\S]{0,120}clearT
 assert.match(mapApp, /sub\.style\.maxHeight === '0px' \|\| sub\.style\.maxHeight === '0'/,
     'Josephine auto-expand guard unchanged (collapsed = maxHeight 0)');
 
-// The clipped card is the LAST child of the premium accordion, so a
-// released panel is what keeps it fully visible. Galicia used to be the
-// last card; eight premium UK historical maps now follow it, and the
-// "Other maps" card closes the accordion.
+// The CENAGIS catalog container is the LAST static section of the premium
+// accordion after Galicia and the eight UK map rows. The free "Other maps"
+// card is a separate workflow and remains the last card of its own accordion.
 const subStart = html.indexOf('id="histPremiumSubLayers"');
 const subEnd = html.indexOf('/histPremiumSubLayers');
 assert.ok(subStart > -1 && subEnd > subStart, 'histPremiumSubLayers panel exists');
@@ -85,11 +84,18 @@ for (const rowId of UK_ROWS) {
     assert.ok(idx > cursor, rowId + ' is appended after the previous premium card (Galicia → UK maps order)');
     cursor = idx;
 }
-const otherMapsIdx = subPanel.indexOf('id="otherMapsRow"', cursor);
-assert.ok(otherMapsIdx > cursor, 'otherMapsRow still comes after the UK historical maps');
-const afterLastCard = subPanel.slice(otherMapsIdx).replace('id="otherMapsRow"', '');
-assert.ok(!/id="(\w+)Row"/.test(afterLastCard),
-    'otherMapsRow (Alte hărți / Other maps) is the last card of the accordion');
+const catalogIdx = subPanel.indexOf('id="histEuMapsSection"', cursor);
+assert.ok(catalogIdx > cursor, 'the CENAGIS catalog section follows the UK historical maps');
+assert.ok(!/id="(\w+)Row"/.test(subPanel.slice(catalogIdx).replace('id="histEuMapsSection"', '')),
+    'the CENAGIS catalog section is the last static premium sublayer');
+const freeStart = html.indexOf('id="histSubLayers"');
+const freeEnd = html.indexOf('/histSubLayers');
+assert.ok(freeStart > -1 && freeEnd > freeStart, 'the free historical-map accordion exists');
+const freePanel = html.slice(freeStart, freeEnd);
+const otherMapsIdx = freePanel.indexOf('id="otherMapsRow"');
+assert.ok(otherMapsIdx > -1, 'otherMapsRow remains in the free historical-map accordion');
+assert.ok(!/id="(\w+)Row"/.test(freePanel.slice(otherMapsIdx).replace('id="otherMapsRow"', '')),
+    'otherMapsRow (Alte hărți / Other maps) remains the last free sublayer');
 
 // ── 2. Runtime simulation of the real helper (mock panel + fake clock) ─
 

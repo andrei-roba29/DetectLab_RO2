@@ -68,6 +68,9 @@
     }
 
     var CONFIG = REGISTRY.config();
+    var WEB_MERCATOR_WORLD = 40075016.686;
+    var SHIFT_TILE_CACHE_MAX = 80;
+    var SHIFT_TILE_CACHE_BYTES = 32 * 1024 * 1024;
     var MAPLIBRE = null;                 /* resolved constructor namespace */
     var sdkPromise = null;
     var openGeneration = 0;
@@ -102,7 +105,13 @@
          * next sync is what made 3D crawl (§6 of MAP_3D_TERRAIN.md). */
         sourceData: {},                  /* sourceId → the GeoJSON already uploaded */
         sourceTiles: {},                 /* sourceId → the tile template already loaded */
+        sourceBounds: {},                /* sourceId → serialized source bounds    */
+        sourceShift: {},                 /* sourceId → projected offset last loaded */
         blendCache: {},                  /* url → repainted tile bytes             */
+        shiftTileCache: {},              /* transformed tile key → output bytes    */
+        shiftTileOrder: [],              /* bounded FIFO for shifted source tiles  */
+        shiftTileBytes: 0,
+        shiftWarnings: {},               /* shifted tile errors reported once     */
         blendWarned: false,              /* the repaint failure was already reported */
         cappedSeen: {},                  /* deck-budget lines already reported     */
         retintedTiles: 0,                /* tiles repainted for a CSS blend mode   */
@@ -857,6 +866,202 @@
         });
     }
 
+    function mirrorItemForKey(key) {
+        var items = state.mirror && state.mirror.items || [];
+        for (var i = 0; i < items.length; i += 1) {
+            if (items[i] && items[i].key === key) return items[i];
+        }
+        return null;
+    }
+
+    function copyTileBytes(bytes) {
+        if (bytes instanceof ArrayBuffer) return bytes.slice(0);
+        if (ArrayBuffer.isView(bytes)) {
+            return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+        }
+        return bytes;
+    }
+
+    function tileByteLength(bytes) {
+        return bytes && typeof bytes.byteLength === 'number' ? bytes.byteLength : 0;
+    }
+
+    function shiftedTileCacheGet(key) {
+        var data = state.shiftTileCache[key];
+        return data ? copyTileBytes(data) : null;
+    }
+
+    function shiftedTileCachePut(key, bytes) {
+        var data = copyTileBytes(bytes);
+        var previous = state.shiftTileCache[key];
+        if (previous) state.shiftTileBytes -= tileByteLength(previous);
+        else state.shiftTileOrder.push(key);
+        state.shiftTileCache[key] = data;
+        state.shiftTileBytes += tileByteLength(data);
+        while (state.shiftTileOrder.length > SHIFT_TILE_CACHE_MAX ||
+                state.shiftTileBytes > SHIFT_TILE_CACHE_BYTES) {
+            var oldest = state.shiftTileOrder.shift();
+            if (oldest === undefined) break;
+            var removed = state.shiftTileCache[oldest];
+            if (removed) {
+                state.shiftTileBytes -= tileByteLength(removed);
+                delete state.shiftTileCache[oldest];
+            }
+        }
+    }
+
+    function registryShiftTile(item, z, x, y) {
+        if (!item || !item.defId || typeof REGISTRY.rasterSource !== 'function') return null;
+        var def = REGISTRY.get(item.defId);
+        if (!def) return null;
+        var opts = {
+            proxyHosts: Object.keys(state.proxyHosts),
+            time: REGISTRY.timeOf(def),
+            mode: REGISTRY.modeOf(def, {})
+        };
+        var spec = null;
+        try { spec = REGISTRY.rasterSource(def, opts); } catch (e) { spec = null; }
+        var template = spec && spec.tiles && spec.tiles[0] || '';
+        var url = '';
+        if (/^dl3d:\/\//.test(template)) {
+            try { url = REGISTRY.tileUrlAt(def, z, x, y, opts) || ''; } catch (e2) { url = ''; }
+        } else if (template) {
+            url = refreshUrlFromTemplate(template, { z: z, x: x, y: y }, spec.scheme, def);
+        }
+        if (!url && typeof REGISTRY.tileUrlAt === 'function') {
+            try { url = REGISTRY.tileUrlAt(def, z, x, y, opts) || ''; } catch (e3) { url = ''; }
+        }
+        if (!url) return null;
+        var proxyUrl = null;
+        if (/^dl3d:\/\//.test(template)) {
+            try { proxyUrl = REGISTRY.proxyTemplate(def, opts); } catch (e4) { proxyUrl = null; }
+        }
+        return { url: url, proxyUrl: proxyUrl };
+    }
+
+    function shiftedSourceRoute(item, layer, z, x, y) {
+        var def = item && item.defId ? REGISTRY.get(item.defId) : null;
+        /* EPSG:2180-only catalog sheets need the same bbox reprojection as the
+         * normal registry source; their live 2D URL is not a valid 3D tile. */
+        if (def && def.reproject) {
+            var projected = registryShiftTile(item, z, x, y);
+            if (projected) return projected;
+        }
+        var url = '';
+        try { url = MIRROR.tileUrlFor(layer, z, x, y) || ''; } catch (e) { url = ''; }
+        if (url) return { url: url };
+        if (layer && typeof layer.createTile === 'function' && typeof MIRROR.renderTile === 'function') {
+            return { render: true };
+        }
+        return registryShiftTile(item, z, x, y);
+    }
+
+    function shiftedSourceTile(item, layer, part, abortController) {
+        var route = part.route;
+        if (route.render) {
+            return MIRROR.renderTile(layer, part.z, part.x, part.y).then(function (bytes) {
+                state.renderedTiles += 1;
+                return bytes;
+            });
+        }
+        var isWms = !!((layer && layer.options && (layer.options.layers || layer.options.layer)) ||
+            /[?&](service=wms|request=getmap)/i.test(route.url));
+        var alreadyProxied = !!(proxyBase() && String(route.url).indexOf(proxyBase()) === 0);
+        return fetchTile(route.url, abortController, {
+            preferProxy: isWms && !alreadyProxied,
+            proxyUrl: route.proxyUrl || null
+        }).then(function (tile) {
+            if (tile.blank) {
+                /* A proxy blank is a one-frame miss, not source imagery. Keep
+                 * the neighboring pixels, but never cache this partial tile. */
+                part.upstreamBlank = true;
+                return null;
+            }
+            return blendedTile(layer, route.url, tile.data);
+        });
+    }
+
+    /* MapLibre's raster paint API has no geographic translate property. Sample
+     * the original tile pyramid at the inverse projected offset, fetch the one
+     * to four source tiles that overlap this output tile, and stitch them into
+     * a new tile. This is the tile-space equivalent of Leaflet's CSS pane
+     * translate, with exactly the same EPSG:3857 metre offset. */
+    function shiftedRasterTile(item, layer, z, x, y, abortController, outputUrl) {
+        var shift = item && item.shift;
+        if (!shift || !isFinite(Number(shift.x)) || !isFinite(Number(shift.y))) {
+            return Promise.reject(new Error('missing historical offset for ' + (item && item.key || '?')));
+        }
+        var n = Math.pow(2, z);
+        var size = Number(item.tileSize) || 256;
+        var sourceX = x - Number(shift.x) * n / WEB_MERCATOR_WORLD;
+        var sourceY = y - Number(shift.y) * n / WEB_MERCATOR_WORLD;
+        var baseX = Math.floor(sourceX), baseY = Math.floor(sourceY);
+        var subX = (sourceX - baseX) * size;
+        var subY = (sourceY - baseY) * size;
+        var columns = subX > 1e-7 ? 2 : 1;
+        var rows = subY > 1e-7 ? 2 : 1;
+        var noWrap = !!(layer && layer.options && layer.options.noWrap);
+        var tileParts = [];
+
+        for (var row = 0; row < rows; row += 1) {
+            for (var column = 0; column < columns; column += 1) {
+                var rawX = baseX + column;
+                var rawY = baseY + row;
+                var wrappedX = ((rawX % n) + n) % n;
+                var blank = rawY < 0 || rawY >= n || (noWrap && (rawX < 0 || rawX >= n));
+                var part = {
+                    column: column, row: row, z: z, x: wrappedX, rawX: rawX, y: rawY,
+                    blank: blank, route: null, data: null
+                };
+                if (!blank) {
+                    part.route = shiftedSourceRoute(item, layer, z, wrappedX, rawY);
+                    if (!part.route) {
+                        return Promise.reject(new Error('no tile URL or renderer for shifted layer ' + (item.key || '?')));
+                    }
+                }
+                tileParts.push(part);
+            }
+        }
+
+        var stamp = [outputUrl || '', item.key || '', z, x, y, size,
+            Number(shift.x).toFixed(3), Number(shift.y).toFixed(3),
+            MIRROR.blendOf && (MIRROR.blendOf(layer) || '') || '', item.stamp || ''];
+        tileParts.forEach(function (part) {
+            stamp.push(part.z + '/' + part.rawX + '/' + part.y);
+            stamp.push(part.blank ? 'blank' : part.route.render ? 'canvas' : part.route.url);
+            if (part.route && part.route.proxyUrl) stamp.push(part.route.proxyUrl);
+        });
+        var cacheKey = stamp.join('|');
+        var hit = shiftedTileCacheGet(cacheKey);
+        if (hit) return Promise.resolve(hit);
+
+        var pending = tileParts.map(function (part) {
+            if (part.blank) return Promise.resolve(null);
+            return shiftedSourceTile(item, layer, part, abortController).then(function (bytes) {
+                part.data = bytes;
+                return bytes;
+            });
+        });
+        return Promise.all(pending).then(function () {
+            if (typeof MIRROR.composeShiftedTile !== 'function') {
+                throw new Error('the mirror cannot compose translated tiles');
+            }
+            return MIRROR.composeShiftedTile(tileParts, size, subX, subY);
+        }).then(function (bytes) {
+            if (!tileParts.some(function (part) { return part.upstreamBlank; })) {
+                shiftedTileCachePut(cacheKey, bytes);
+            }
+            return copyTileBytes(bytes);
+        }).catch(function (error) {
+            if (!isAbortError(error) && !state.shiftWarnings[item.key]) {
+                state.shiftWarnings[item.key] = true;
+                pushError('could not translate historical raster ' + (item.label || item.key) + ': ' +
+                    ((error && error.message) || error));
+            }
+            throw error;
+        });
+    }
+
     /* ═══════════════════════════════════════════════════════════════════════
      *  THE LIDAR FOCUS — the chosen layers, whole or over one prepared disc
      * -----------------------------------------------------------------------
@@ -1399,6 +1604,17 @@
             var coords = { z: z, x: x, y: y };
             var layer = MIRROR.layerByKey(key);
             if (!layer) return Promise.reject(new Error('[Map3D] the 2D layer behind ' + key + ' is gone'));
+            var mirrorItem = mirrorItemForKey(key);
+            /* Historical pane offsets are projected metres, not tile pixels.
+             * Re-sample the source pyramid before any prepared/raw tile cache
+             * can return the original, unshifted geography. */
+            if (mirrorItem && mirrorItem.shift) {
+                return shiftedRasterTile(mirrorItem, layer, z, x, y, abortController, templateUrl)
+                    .then(function (data) {
+                        return clipFocusedTile(key, templateUrl, data, coords)
+                            .then(function (bytes) { return { data: bytes }; });
+                    });
+            }
             // Processed pixels must win over the raw prefetched 3D tiles.
             // The photo renderer already clips and applies the 2D opacity.
             if (photoInfoFor(layer, key)) {
@@ -2504,6 +2720,8 @@
             entry.sourceIds.forEach(function (sourceId) {
                 delete state.sourceData[sourceId];
                 delete state.sourceTiles[sourceId];
+                delete state.sourceBounds[sourceId];
+                delete state.sourceShift[sourceId];
                 try { if (map.getSource(sourceId)) map.removeSource(sourceId); } catch (e) { /* ignore */ }
             });
         }
@@ -2663,12 +2881,26 @@
         }
         if (photoInfo) spec.maxzoom = Math.min(spec.maxzoom, photoInfo.zoom);
         var rasterOpacity = photoInfo ? 1 : (item.opacity == null ? 1 : item.opacity);
+        var boundsKey = JSON.stringify(spec.bounds || null);
+        var shiftKey = item.shift ? Number(item.shift.x).toFixed(3) + ',' + Number(item.shift.y).toFixed(3) : '';
+        if (map.getSource(sourceId) && state.sourceBounds[sourceId] !== boundsKey) {
+            /* MapLibre raster sources have no setBounds(): rebuild only when
+             * the translated footprint actually changed. */
+            removeRendered(entry.id);
+        }
         if (!map.getSource(sourceId)) {
             map.addSource(sourceId, spec);
+            state.sourceBounds[sourceId] = boundsKey;
+            state.sourceShift[sourceId] = shiftKey;
         } else {
             try {
                 var current = map.getSource(sourceId).tiles || [];
-                if (current[0] !== spec.tiles[0]) setSourceTiles(sourceId, spec.tiles, true);
+                var shiftChanged = state.sourceShift[sourceId] !== shiftKey;
+                if (current[0] !== spec.tiles[0] || shiftChanged) {
+                    setSourceTiles(sourceId, spec.tiles, shiftChanged || current[0] !== spec.tiles[0]);
+                }
+                state.sourceBounds[sourceId] = boundsKey;
+                state.sourceShift[sourceId] = shiftKey;
                 if (typeof map.getSource(sourceId).setMaxZoom === 'function') { /* MapLibre updates via source reload */ }
             } catch (e) { /* ignore */ }
         }
@@ -2732,6 +2964,11 @@
      * are ready, and 3D shows only the base map”. One focused layer, one route.
      */
     function rasterTilesFor(item, focused) {
+        /* A translated tile pyramid must pass through dl2d://: registry
+         * templates describe the original geographic footprint and cannot
+         * apply the inverse tile sampling used by the shift compositor. */
+        if (item && item.shift && item.template) return [item.template];
+
         /* `render: 'none'` is the one mirrored raster with no per-tile route at
          * all (no getTileUrl, no createTile): the dl2d handler could not build
          * a single one of its tiles, so it keeps the registry's template. A
@@ -4855,7 +5092,13 @@
         state.pendingImages = {};
         state.sourceData = {};
         state.sourceTiles = {};
+        state.sourceBounds = {};
+        state.sourceShift = {};
         state.blendCache = {};
+        state.shiftTileCache = {};
+        state.shiftTileOrder = [];
+        state.shiftTileBytes = 0;
+        state.shiftWarnings = {};
         state.blendWarned = false;
         state.cappedSeen = {};
         popup = null;
@@ -5046,7 +5289,8 @@
             deckOrder: state.deckOrder || [],
             mirrored: state.mirror.items.map(function (item) {
                 return { id: 'm3d-2d-' + item.key, kind: item.kind, z: item.z, opacity: item.opacity,
-                    label: item.label, blend: item.blend || null, features: item.count || null, live: !!item.layer };
+                    label: item.label, blend: item.blend || null, shift: item.shift || null,
+                    features: item.count || null, live: !!item.layer };
             }),
             /* Blended (CSS-emulated) tiles repainted this session — a support
              * report should show the LiDAR hillshades actually being served. */
@@ -5154,6 +5398,9 @@
             if (!state.open || !state.focus || !/^(Photo effect:|Photo effect ready:|Image effect off)/.test(text)) return;
             root.clearTimeout(photoRefreshTimer);
             photoRefreshTimer = root.setTimeout(function () { refreshFocusedSource(); syncLayers(); }, 100);
+        });
+        root.addEventListener('detectlab:historical-shift', function () {
+            if (state.open && state.engine === 'maplibre') scheduleSync();
         });
     }
 

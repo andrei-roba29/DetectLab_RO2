@@ -32,7 +32,7 @@
          controls; the SDK itself is only downloaded when 3D is opened. -->
     <link rel="stylesheet" href="css/maplibre-gl.css?v=20261013-3d-terrain">
     <link rel="stylesheet" href="css/map3d-terrain.css?v=20261102-report-lidar-window">
-    <link rel="stylesheet" href="css/hist-shift.css?v=20261014-hist-shift">
+    <link rel="stylesheet" href="css/hist-shift.css?v=20261212-hist-shift-zoom">
     <!-- „Alte hărți / Other maps” — punctele verzi + suprapunerea liberă a
          hărților ne-georeferențiate (Hungaricana + NLS Map Finder). -->
     <link rel="stylesheet" href="css/other-maps.css?v=20261028-other-maps-fix">
@@ -5364,8 +5364,8 @@
          GeoJSON, markers, clusters and heatmaps included (js/map3d-mirror.js)
          — so nothing can be visible in 2D and missing in 3D. MapLibre GL
          itself is downloaded only when 3D is opened (js/map3d-terrain.js). -->
-    <script src="js/map3d-mirror.js?v=20261030-lidar-photo-3d"></script>
-    <script src="js/map3d-terrain.js?v=20261121-3d-twist-owns"></script>
+    <script src="js/map3d-mirror.js?v=20261212-historical-shift-3d"></script>
+    <script src="js/map3d-terrain.js?v=20261212-historical-shift-3d"></script>
     <!-- LiDAR in the 3D view (js/lidar-3d-focus.js): a national LiDAR pyramid
          cannot be draped the way a historical sheet is, so pressing 3D with a
          LiDAR layer switched on asks first — HOW MUCH (the chosen layers in
@@ -5377,9 +5377,9 @@
          Installs the viewer's entry gate (DetectLabMap3D.setEntryGate). -->
     <script src="js/lidar-3d-focus.js?v=20261102-lidar-disc-zoom-anchor"></script>
     <!-- Mutarea hărților istorice (gratuite + premium) prin long-press:
-         switch ON = drag-ul mișcă suprapunerea istorică (limitat, persistent),
+         switch ON = drag-ul mișcă suprapunerea istorică (maxim 6 km, persistent),
          long-press din nou + switch OFF = lock pe poziția curentă. -->
-    <script src="js/hist-shift.js?v=20261031-hist-shift-range"></script>
+    <script src="js/hist-shift.js?v=20261212-hist-shift-zoom"></script>
     <!-- „Alte hărți / Other maps” — free sub-layer with non-georeferenced maps
          din două surse: Hungaricana (piramidă ECW cu hash, other-maps-tiles.js)
          și National Library of Scotland Map Finder (IIIF + WFS live,
@@ -5424,7 +5424,7 @@
     <script src="js/pdf-writer.js?v=20260827-arch-report"></script>
     <script src="js/archeo-report-pdf.js?v=20261124-arch-report-fast"></script>
     <script src="js/archeo-report.js?v=20261124-arch-report-fast"></script>
-    <script src="js/tutorial.js?v=20261102-video-speed"></script>
+    <script src="js/tutorial.js?v=20261212-hist-shift-6km"></script>
 
     <!-- AUTH MODAL -->
     <style>

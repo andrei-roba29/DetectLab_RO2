@@ -1048,7 +1048,11 @@
 //   detectlab:hillshade-change, and map-app.js keeps the checkbox in step
 //   with the real layer (isHillshadeOn() now reads the map, not the last
 //   request). Re-tags js/romania-lock.js and js/map-app.js.
-const CACHE_NAME = 'detectlab-v414-hillshade-sync';
+// v415: historical maps can be aligned up to 6 km instead of 3 km.
+// v416: MapLibre's 3D mirror now honors saved historical-pane shifts; re-tags
+//   the historical-shift controller, 2D→3D mirror and terrain viewer.
+// v417: historical-pane offsets now track Leaflet's animated zoom transforms.
+const CACHE_NAME = 'detectlab-v417-hist-shift-zoom';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1222,6 +1226,8 @@ const PRECACHE_URLS = [
   // (a two-finger zoom can no longer turn the map).
   'js/map-rotate.js?v=20261026-touch-rotate-deadband',
   'js/map-rotate.js?v=20261124-map-rotate-fix',
+  // v415: the alignment guide now documents the 6 km historical-map limit.
+  'js/tutorial.js?v=20261212-hist-shift-6km',
   'js/tutorial.js?v=20261102-video-speed',
   'js/layer-panel-rows.js?v=20261025-layer-glass',
   'js/layer-panel-rows.js?v=20261101-walachia-sheet',
@@ -1257,6 +1263,13 @@ const PRECACHE_URLS = [
   'js/layer-registry.js?v=20261013-3d-mobile',
   'js/layer-registry.js?v=20261013-3d-mirror',
   'js/layer-registry.js',
+  // v417: keep the 2D historical-pane offset in sync during zoom animation.
+  'js/hist-shift.js?v=20261212-hist-shift-zoom',
+  'css/hist-shift.css?v=20261212-hist-shift-zoom',
+  // v416: historical pane offsets are shared with the MapLibre 3D mirror.
+  'js/hist-shift.js?v=20261212-hist-shift-3d',
+  // v415: historical-map alignment range was doubled to 6 km.
+  'js/hist-shift.js?v=20261212-hist-shift-6km',
   'js/hist-shift.js?v=20261031-hist-shift-range',
   'js/hist-shift.js?v=20261014-hist-shift',
   'css/hist-shift.css?v=20261014-hist-shift',
@@ -1274,6 +1287,7 @@ const PRECACHE_URLS = [
   'js/map3d-mirror.js?v=20261017-archeo-3d-projection',
   'js/map3d-mirror.js?v=20261029-romania-5m',
   'js/map3d-mirror.js?v=20261030-lidar-photo-3d',
+  'js/map3d-mirror.js?v=20261212-historical-shift-3d',
   'js/map3d-mirror.js?v=20261020-3d-analysis-points',
   'js/map3d-mirror.js?v=20261014-lidar-3d-focus',
   'js/map3d-mirror.js?v=20261014-3d-vectors',
@@ -1343,6 +1357,7 @@ const PRECACHE_URLS = [
   'js/map3d-terrain.js?v=20261121-3d-touch-twist',
   'js/map3d-terrain.js?v=20261121-3d-twist-sign',
   'js/map3d-terrain.js?v=20261121-3d-twist-owns',
+  'js/map3d-terrain.js?v=20261212-historical-shift-3d',
   'css/map3d-terrain.css?v=20261102-lidar-gray-backing',
   'js/translations.js?v=20261102-lidar-gray-backing',
   'js/map3d-terrain.js?v=20261102-premium-3d',
