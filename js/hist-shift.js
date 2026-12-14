@@ -135,6 +135,36 @@
         out.push(layer);
     }
 
+    // CSS moves the pane, but Leaflet still requests the unshifted viewport.
+    // Translate the existing (possibly rotation-expanded) bounds back to source
+    // pixels at the grid's native zoom, not the fractional display zoom.
+    var shiftedGrids = new WeakSet();
+    function trackGrid(layer, pane) {
+        var original = layer._getTiledPixelBounds;
+        if (typeof original !== 'function' || shiftedGrids.has(layer)) return;
+        shiftedGrids.add(layer);
+        layer._getTiledPixelBounds = function (center) {
+            var bounds = original.call(this, center);
+            var offset = getOffset(pane);
+            if (!offset.x && !offset.y) return bounds;
+            var scale = metersPerPixel(this._tileZoom);
+            var dx = offset.x / scale, dy = offset.y / scale;
+            bounds.min.x -= dx;
+            bounds.max.x -= dx;
+            bounds.min.y -= dy;
+            bounds.max.y -= dy;
+            return bounds;
+        };
+        // A restored layer may already have requested its first tiles.
+        var saved = getOffset(pane);
+        if (saved.x || saved.y) refreshGrid(layer);
+    }
+    function refreshGrid(layer) {
+        if (layer._map === state.map && layer._tileZoom != null && typeof layer._update === 'function') {
+            layer._update();
+        }
+    }
+
     /** Historical targets currently ON the map, one per pane, topmost first. */
     function discover() {
         var targets = {};
@@ -148,6 +178,7 @@
             var def = defOf(layer);
             var isHist = (def && HIST_GROUPS[def.group]) || EXTRA_PANES[pane];
             if (!isHist) return;
+            trackGrid(layer, pane);
             var z = 0;
             try {
                 var el = map.getPane(pane);
@@ -262,7 +293,12 @@
         saveOffsets();
         applyPane(pane);
         paintPanel();
-        if (changed) announceShift(pane);
+        if (changed) {
+            if (state.map) state.map.eachLayer(function (layer) {
+                if (shiftedGrids.has(layer) && layer.options.pane === pane) refreshGrid(layer);
+            });
+            announceShift(pane);
+        }
         return clamped;
     }
     function announceShift(pane) {
