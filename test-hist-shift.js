@@ -93,6 +93,12 @@ function tileLayer(pane, layersOpt, z) {
     return { options: { pane, layers: layersOpt }, _url: 'https://wms.example.org/wms', getTileUrl() { return 'x'; } };
 }
 const premiumWig = tileLayer('pane_wig100k', 'ihpan:wig100k_3857', 659);
+let requestedBounds;
+Object.assign(premiumWig, {
+    _map: map, _tileZoom: 12,
+    _getTiledPixelBounds() { return { min: { x: 100, y: 200 }, max: { x: 1100, y: 900 } }; },
+    _update() { requestedBounds = this._getTiledPixelBounds(); }
+});
 const freeAustrian = tileLayer('pane_austrian', 'austrian', 640);
 const baseLayer = tileLayer('pane_satellite', '', 200);
 layers = [baseLayer, freeAustrian, premiumWig];
@@ -166,6 +172,13 @@ assert.ok(restoredWin.DetectLabHistShift.getRevision() > 0,
     assert.strictEqual(shiftEvents[eventCountBeforeMove].type, 'detectlab:historical-shift');
     assert.strictEqual(shiftEvents[eventCountBeforeMove].detail.pane, 'pane_wig100k');
     assert.strictEqual(shiftEvents[eventCountBeforeMove].detail.revision, HS.getRevision());
+    const shiftPx = 8000 / (156543.03392804097 / 2 ** 12);
+    assert.ok(Math.abs(requestedBounds.min.x - (100 - shiftPx)) < 1e-5, 'shift fetches exposed tiles without panning');
+    premiumWig._tileZoom = 14;
+    const zoomBounds = premiumWig._getTiledPixelBounds();
+    assert.ok(Math.abs(zoomBounds.max.x - (1100 - shiftPx * 4)) < 1e-5, 'zoom requests source pixels at tile zoom');
+    assert.strictEqual(zoomBounds.min.y, 200);
+    premiumWig._tileZoom = 12;
     const revisionAfterMove = HS.getRevision();
     HS.setOffset('pane_wig100k', 8000, 0);
     assert.strictEqual(HS.getRevision(), revisionAfterMove, 'writing the same offset does not churn the mirror revision');
@@ -177,7 +190,7 @@ assert.ok(restoredWin.DetectLabHistShift.getRevision() > 0,
     assert.ok(Math.abs(diagonal.x + 7200) < 1e-9 && Math.abs(diagonal.y - 9600) < 1e-9,
         'diagonal clamp preserves direction and caps magnitude at 12 km, not individual axes');
     for (const file of ['index.html', 'sw.js']) {
-        assert.ok(read(file).includes('js/hist-shift.js?v=20261214-hist-shift-12km'),
+        assert.ok(read(file).includes('js/hist-shift.js?v=20261214-hist-shift-tiles'),
             file + ' loads the extended-range module');
     }
 
@@ -319,11 +332,11 @@ assert.ok(restoredWin.DetectLabHistShift.getRevision() > 0,
 
     // Static wiring
     const index = read('index.html'), sw = read('sw.js'), css = read('css/hist-shift.css');
-    assert.ok(index.includes('js/hist-shift.js?v=20261214-hist-shift-12km'), 'index loads hist-shift');
+    assert.ok(index.includes('js/hist-shift.js?v=20261214-hist-shift-tiles'), 'index loads hist-shift');
     assert.ok(index.includes('css/hist-shift.css?v=20261212-hist-shift-zoom'), 'index loads hist-shift css');
-    assert.ok(sw.includes("'js/hist-shift.js?v=20261214-hist-shift-12km'"), 'sw precaches hist-shift');
+    assert.ok(sw.includes("'js/hist-shift.js?v=20261214-hist-shift-tiles'"), 'sw precaches hist-shift');
     assert.ok(sw.includes("'css/hist-shift.css?v=20261212-hist-shift-zoom'"), 'sw precaches zoom-transition styles');
-    assert.ok(sw.includes("const CACHE_NAME = 'detectlab-v418-hist-shift-12km'"),
+    assert.ok(sw.includes("const CACHE_NAME = 'detectlab-v419-hist-shift-tiles'"),
         'the PWA shell cache is bumped for the zoom-transition fix');
     assert.ok(css.includes('.hist-shift-panel'), 'panel styles present');
     assert.ok(css.includes('.leaflet-zoom-anim .hist-shift-zooming') &&

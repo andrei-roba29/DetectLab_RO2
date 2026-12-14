@@ -1052,7 +1052,7 @@
 // v416: MapLibre's 3D mirror now honors saved historical-pane shifts; re-tags
 //   the historical-shift controller, 2D→3D mirror and terrain viewer.
 // v417: historical-pane offsets now track Leaflet's animated zoom transforms.
-const CACHE_NAME = 'detectlab-v418-hist-shift-12km';
+const CACHE_NAME = 'detectlab-v419-hist-shift-tiles';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1264,7 +1264,7 @@ const PRECACHE_URLS = [
   'js/layer-registry.js?v=20261013-3d-mirror',
   'js/layer-registry.js',
   // v417: keep the 2D historical-pane offset in sync during zoom animation.
-  'js/hist-shift.js?v=20261214-hist-shift-12km',
+  'js/hist-shift.js?v=20261214-hist-shift-tiles',
   'css/hist-shift.css?v=20261212-hist-shift-zoom',
   // v416: historical pane offsets are shared with the MapLibre 3D mirror.
   'js/hist-shift.js?v=20261212-hist-shift-3d',
