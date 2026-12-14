@@ -31,7 +31,7 @@
 
     var LONG_PRESS_MS = 550;
     var MOVE_TOLERANCE_PX = 10;
-    var MAX_OFFSET_M = 6000;               /* 6 km projected: double the previous alignment range */
+    var MAX_OFFSET_M = 12000;               /* 12 km projected: double the previous alignment range */
     var STORAGE_KEY = 'dlHistShift.v1';
     var HIST_GROUPS = { 'hist-free': true, 'hist-premium': true, 'hist-sat': true };
     /* Layers that are historical but whose live URL is not the registry URL

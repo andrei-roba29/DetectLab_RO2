@@ -13,7 +13,7 @@ exagerat; ții apăsat din nou și oprești switch-ul → LOCK, poziția rămân
 2. **Switch ON (mod mutare):** handler-ul `dragging` al hărții de bază e
    dezactivat, iar drag-ul pe ecran mută harta istorică selectată (implicit
    cea de deasupra; poate fi aleasă din lista din panou). Deplasarea maximă
-   e **6 km** (magnitudine, EPSG:3857) — permite corecții mai mari de
+   e **12 km** (magnitudine, EPSG:3857) — permite corecții mai mari de
    georeferențiere, păstrând o limită de siguranță.
 3. **Long-press din nou / switch OFF / × = LOCK:** drag-ul revine la harta de
    bază, iar poziția rămâne. Deplasarea e salvată per strat în
@@ -33,7 +33,7 @@ ArcGIS sau imagine. Deplasarea e ținută în **metri proiectați**, nu pixeli,
 așa că poziția geografică rămâne aceeași la orice zoom.
 
 API: `window.DetectLabHistShift` — `attach/activeTargets/setEnabled/
-isEnabled/getOffset/getRevision/setOffset/reset/showPanel`, `MAX_OFFSET_M = 6000`.
+isEnabled/getOffset/getRevision/setOffset/reset/showPanel`, `MAX_OFFSET_M = 12000`.
 
 Regresie: `node test-hist-shift.js` (descoperire gratuit+premium, clamp,
 persistență, long-press, drag, lock, reset). Asset-uri versionate

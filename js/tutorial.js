@@ -459,8 +459,8 @@
                 {
                     title: { ro: "Alege stratul și deblochează", en: "Choose the layer and unlock" },
                     desc: {
-                        ro: "Dacă ai mai multe hărți istorice active, selectează harta dorită din listă. Pornește comutatorul și trage pentru a muta doar suprapunerea, fără baza de dedesubt. Poți corecta deplasarea cu până la 6 km în orice direcție; folosește opacitatea pentru a potrivi drumuri, râuri sau alte repere stabile.",
-                        en: "If several historical maps are active, choose the one you want from the list. Turn the switch on and drag to move only the overlay, not the base map. Shift it by up to 6 km in any direction; use opacity to align roads, rivers or other stable landmarks."
+                        ro: "Dacă ai mai multe hărți istorice active, selectează harta dorită din listă. Pornește comutatorul și trage pentru a muta doar suprapunerea, fără baza de dedesubt. Poți corecta deplasarea cu până la 12 km în orice direcție; folosește opacitatea pentru a potrivi drumuri, râuri sau alte repere stabile.",
+                        en: "If several historical maps are active, choose the one you want from the list. Turn the switch on and drag to move only the overlay, not the base map. Shift it by up to 12 km in any direction; use opacity to align roads, rivers or other stable landmarks."
                     }
                 },
                 {
