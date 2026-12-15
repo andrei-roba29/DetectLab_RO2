@@ -3746,7 +3746,9 @@
             var _osmPlacesVisible = false;
             var _osmPlacesOpacity = 1.0;
             var _osmPlacesFetching = false;
-            var _osmPlacesRenderedIds = {};
+            var _osmPlacesPending = false;
+            var _osmPlacesLastKey = '';
+            var _osmPlacesRenderedIds = Object.create(null);
 
             // Sursa de date e cea încărcată mai sus în OSM_GEOJSON_URL / loadOsmGeojson().
 
@@ -3771,8 +3773,6 @@
                 if (!coords) return null;
                 var props = feat.properties || {};
                 var name = props.name || props.NAME || '';
-                var fclass = props.fclass || props.type || '';
-                var pop = (props.population || props.pop) ? ' · ' + (props.population || props.pop).toLocaleString() + ' loc.' : '';
                 var m = L.marker([coords[1], coords[0]], {
                     pane: 'pane_osm_places',
                     icon: _osmLabelIcon,
@@ -3782,21 +3782,64 @@
                 return m;
             }
 
-            function _osmPlacesFetch() {
-                if (!_osmPlacesVisible || _osmPlacesFetching) return;
-                var bounds = map.getBounds();
+            function _osmClearPlaces() {
+                _osmPlacesGroup.clearLayers();
+                _osmPlacesRenderedIds = Object.create(null);
+                _osmPlacesLastKey = '';
+                _osmPlacesPending = false;
+            }
+
+            function _osmViewportKey(bounds, zoom) {
                 var sw = bounds.getSouthWest(), ne = bounds.getNorthEast();
+                return Math.floor(zoom) + '|' +
+                    sw.lat.toFixed(4) + ',' + sw.lng.toFixed(4) + '|' +
+                    ne.lat.toFixed(4) + ',' + ne.lng.toFixed(4);
+            }
+
+            function _osmPlacesFetch() {
+                if (!_osmPlacesVisible) return;
+                var zoom = map.getZoom();
+                if (zoom < OSM_LABEL_ZOOM) {
+                    if (_osmPlacesLastKey !== '') _osmClearPlaces();
+                    return;
+                }
+                if (_osmPlacesFetching) { _osmPlacesPending = true; return; }
+                var key = _osmViewportKey(map.getBounds(), zoom);
+                if (key === _osmPlacesLastKey) return;
+                _osmPlacesLastKey = key;
 
                 _osmPlacesFetching = true;
                 loadOsmGeojson()
                     .then(function (features) {
                         _osmPlacesFetching = false;
+                        if (!_osmPlacesVisible || map.getZoom() < OSM_LABEL_ZOOM) {
+                            _osmClearPlaces();
+                            return;
+                        }
+                        var bounds = map.getBounds();
+                        var sw = bounds.getSouthWest(), ne = bounds.getNorthEast();
+                        _osmPlacesLastKey = _osmViewportKey(bounds, map.getZoom());
+                        var padLat = (ne.lat - sw.lat) * 0.1;
+                        var padLng = (ne.lng - sw.lng) * 0.1;
+                        var keepMinLat = sw.lat - padLat, keepMaxLat = ne.lat + padLat;
+                        var keepMinLng = sw.lng - padLng, keepMaxLng = ne.lng + padLng;
+
+                        // Prune off-screen markers while keeping visible ones mounted
+                        // instead of tearing down and rebuilding every label on zoom.
+                        for (var existingId in _osmPlacesRenderedIds) {
+                            var entry = _osmPlacesRenderedIds[existingId];
+                            if (entry.lat < keepMinLat || entry.lat > keepMaxLat ||
+                                entry.lon < keepMinLng || entry.lon > keepMaxLng) {
+                                _osmPlacesGroup.removeLayer(entry.marker);
+                                delete _osmPlacesRenderedIds[existingId];
+                            }
+                        }
+
                         for (var i = 0; i < features.length; i++) {
                             var feat = features[i];
                             var coords = feat.geometry && feat.geometry.coordinates;
                             if (!coords) continue;
                             var lon = coords[0], lat = coords[1];
-                            // Filtrăm doar punctele aflate în viewport-ul curent
                             if (lat < sw.lat || lat > ne.lat || lon < sw.lng || lon > ne.lng) continue;
 
                             var props = feat.properties || {};
@@ -3804,41 +3847,38 @@
                                     : (props.osm_id != null ? props.osm_id
                                     : (lon + '_' + lat + '_' + (props.name || props.NAME || '')));
                             if (!fid || _osmPlacesRenderedIds[fid]) continue;
-                            _osmPlacesRenderedIds[fid] = true;
                             var m = _osmBuildMarker(feat);
-                            if (m) _osmPlacesGroup.addLayer(m);
+                            if (m) {
+                                _osmPlacesRenderedIds[fid] = { marker: m, lat: lat, lon: lon };
+                                _osmPlacesGroup.addLayer(m);
+                            }
+                        }
+                        if (_osmPlacesPending) {
+                            _osmPlacesPending = false;
+                            _osmPlacesFetch();
                         }
                     })
-                    .catch(function () { _osmPlacesFetching = false; });
+                    .catch(function () {
+                        _osmPlacesFetching = false;
+                        _osmPlacesLastKey = '';
+                    });
             }
 
-            // La zoom change: ascunde sub zoom 11, arată și rerandează la >= 11
-            map.on('zoomend', function() {
+            // Reconcile once per zoom/pan: hide below zoom 11, diff labels at >= 11
+            map.on('zoomend moveend', function() {
                 if (!_osmPlacesVisible) return;
-                if (map.getZoom() < OSM_LABEL_ZOOM) {
-                    _osmPlacesGroup.clearLayers();
-                    _osmPlacesRenderedIds = {};
-                } else {
-                    _osmPlacesGroup.clearLayers();
-                    _osmPlacesRenderedIds = {};
-                    _osmPlacesFetch();
-                }
-            });
-
-            // Re-fetch la moveend doar dacă zoom e suficient
-            map.on('moveend', function() {
-                if (_osmPlacesVisible && map.getZoom() >= OSM_LABEL_ZOOM) _osmPlacesFetch();
+                _osmPlacesFetch();
             });
 
             window.toggleOsmPlacesLayer = function(on) {
                 _osmPlacesVisible = on;
                 if (on) {
+                    _osmPlacesLastKey = '';
                     _osmPlacesGroup.addTo(map);
                     if (map.getZoom() >= OSM_LABEL_ZOOM) _osmPlacesFetch();
                 } else {
                     map.removeLayer(_osmPlacesGroup);
-                    _osmPlacesGroup.clearLayers();
-                    _osmPlacesRenderedIds = {};
+                    _osmClearPlaces();
                 }
             };
 
@@ -3864,12 +3904,13 @@
             // bază să rămână vizibilă dedesubt. NOTĂ: necesită CORS activat pe bucket-ul
             // R2 (GET, orice origine sau domeniul site-ului) — altfel getImageData
             // aruncă SecurityError și tile-ul rămâne needesenat (vezi consola).
+            var _uatCorsVerified = false;
             var UatCanvasLayer = L.TileLayer.extend({
                 createTile: function (coords, done) {
                     var tile = document.createElement('canvas');
                     var size = this.getTileSize();
                     tile.width = size.x; tile.height = size.y;
-                    var ctx = tile.getContext('2d');
+                    var ctx = tile.getContext('2d', { willReadFrequently: true });
                     var url = this.getTileUrl(coords);
 
                     function drawRecolored(img) {
@@ -3902,6 +3943,7 @@
                         img.onload = function () {
                             try {
                                 drawRecolored(img);
+                                if (useCORS) _uatCorsVerified = true;
                             } catch (e) {
                                 if (useCORS) {
                                     // Canvas "tainted" în ciuda crossOrigin (rar) — reîncercăm fără
@@ -3918,7 +3960,7 @@
                             done(null, tile);
                         };
                         img.onerror = function () {
-                            if (useCORS) {
+                            if (useCORS && !_uatCorsVerified) {
                                 // CORS a picat (header lipsă, eroare de rețea etc.) — reîncercăm
                                 // fără crossOrigin ca tile-ul să apară totuși pe hartă, chiar dacă
                                 // pixelii n-ar mai putea fi citiți pentru recolorare.
@@ -4118,6 +4160,7 @@
                 : null;
             var _heritagePointHits = [];
             var _heritagePolygonRecords = [];
+            var _heritagePolygonActive = new Map();
             var _heritagePolygonSignature = '';
             var _heritageDataReady = false;
 
@@ -4251,6 +4294,7 @@
                 if (zoom < PATRIMONIU_POLYGON_MIN_ZOOM) {
                     if (_heritagePolygonSignature !== 'hidden') {
                         patrimoniuLayer.clearLayers();
+                        _heritagePolygonActive.clear();
                         _heritagePolygonSignature = 'hidden';
                     }
                     return;
@@ -4274,35 +4318,52 @@
                 var minY = Math.min(sw.y, ne.y) - padM;
                 var maxY = Math.max(sw.y, ne.y) + padM;
 
-                patrimoniuLayer.clearLayers();
+                // Diff visible polygons in place instead of wiping and rebuilding
+                // every L.geoJSON + popup on every pan/zoom above z11.
+                var keepIndices = new Set();
                 for (var i = 0; i < _heritagePolygonRecords.length; i++) {
                     var record = _heritagePolygonRecords[i];
                     var extent = record.extent;
                     if (!extent || extent.maxX < minX || extent.minX > maxX ||
                         extent.maxY < minY || extent.minY > maxY) continue;
+                    keepIndices.add(i);
+                    if (_heritagePolygonActive.has(i)) continue;
 
-                    var feature = record.feature;
-                    var info6 = _resolveHeritageInfo(feature.properties, 6);
-                    var html6 = _buildHeritagePopupContent(info6.ran, info6.name);
-                    var gj = L.geoJSON(feature, {
-                        renderer: _patrimoniuCanvasRenderer,
-                        style: { color: '#E60000', weight: 2, fillOpacity: 0, opacity: 0.85 * FLAT_OPACITY }
-                    });
-                    gj.eachLayer(function (layer) {
-                        layer._dlHeritageHit = function (latlng) {
-                            showLocalPopup(6, feature.properties || {}, latlng);
-                        };
-                        if (typeof layer.bindPopup === 'function') {
-                            layer.bindPopup(html6, { className: 'patrimoniu-popup', maxWidth: 320 });
-                        }
-                        patrimoniuLayer.addLayer(layer);
-                    });
+                    (function (idx, feature) {
+                        var added = [];
+                        var gj = L.geoJSON(feature, {
+                            renderer: _patrimoniuCanvasRenderer,
+                            style: { color: '#E60000', weight: 2, fillOpacity: 0, opacity: 0.85 * FLAT_OPACITY }
+                        });
+                        gj.eachLayer(function (layer) {
+                            layer._dlHeritageHit = function (latlng) {
+                                showLocalPopup(6, feature.properties || {}, latlng);
+                            };
+                            if (typeof layer.bindPopup === 'function') {
+                                layer.bindPopup(function () {
+                                    var info6 = _resolveHeritageInfo(feature.properties, 6);
+                                    return _buildHeritagePopupContent(info6.ran, info6.name);
+                                }, { className: 'patrimoniu-popup', maxWidth: 320 });
+                            }
+                            patrimoniuLayer.addLayer(layer);
+                            added.push(layer);
+                        });
+                        _heritagePolygonActive.set(idx, added);
+                    })(i, record.feature);
                 }
+                _heritagePolygonActive.forEach(function (layersList, idx) {
+                    if (keepIndices.has(idx)) return;
+                    for (var j = 0; j < layersList.length; j++) {
+                        patrimoniuLayer.removeLayer(layersList[j]);
+                    }
+                    _heritagePolygonActive.delete(idx);
+                });
                 console.log('[DetectLab] Detailed heritage polygons in view:', patrimoniuLayer.getLayers().length);
             }
 
             function buildPatrimoniuVisuals() {
                 patrimoniuLayer.clearLayers();
+                _heritagePolygonActive.clear();
                 _heritagePointRecords.length = 0;
                 if (_heritagePointIndex) _heritagePointIndex.clear();
                 _heritagePolygonRecords.length = 0;
@@ -5223,7 +5284,8 @@
 
                     fc.features.forEach(function (f) {
                         if (!f.geometry) return;
-                        var rep = _representativePoint(f.geometry);
+                        var rep = f._dlRepPoint;
+                        if (rep === undefined) rep = f._dlRepPoint = _representativePoint(f.geometry);
                         if (!rep || !fetchBounds.contains(rep)) return;
 
                         var oid = f.id;
@@ -17179,6 +17241,10 @@
                 },
 
                 onRemove: function (map) {
+                    if (this._redrawRaf) {
+                        cancelAnimationFrame(this._redrawRaf);
+                        this._redrawRaf = 0;
+                    }
                     map.off('zoomstart', this._onZoomStart, this);
                     map.off('zoomend moveend viewreset', this._onZoomEnd, this);
                     if (this._canvas && this._canvas.parentNode) {
@@ -17201,16 +17267,28 @@
                 getElement: function () { return this._canvas; },
 
                 _onZoomStart: function () {
+                    if (this._redrawRaf) {
+                        cancelAnimationFrame(this._redrawRaf);
+                        this._redrawRaf = 0;
+                    }
                     if (this._canvas) this._canvas.style.display = 'none';
                 },
 
                 _onZoomEnd: function () {
-                    if (this._canvas) this._canvas.style.display = '';
-                    this._redraw();
+                    var self = this;
+                    if (typeof requestAnimationFrame === 'function') {
+                        if (self._redrawRaf) return;
+                        self._redrawRaf = requestAnimationFrame(function () {
+                            self._redrawRaf = 0;
+                            self._redraw();
+                        });
+                    } else {
+                        self._redraw();
+                    }
                 },
 
                 _redraw: function () {
-                    if (!this._map || !this._imgLoaded) return;
+                    if (!this._map || !this._imgLoaded || this._map._animatingZoom) return;
 
                     var map      = this._map;
                     var bounds   = this._bounds;
@@ -17271,25 +17349,45 @@
                     var minY = Math.min.apply(null, allCorners.map(function(c){return c.y;})) - pad;
                     var maxY = Math.max.apply(null, allCorners.map(function(c){return c.y;})) + pad;
 
-                    var MAX_CANVAS = 8192;
-                    var cW = Math.min(Math.ceil(maxX - minX), MAX_CANVAS);
-                    var cH = Math.min(Math.ceil(maxY - minY), MAX_CANVAS);
+                    // Clip backing canvas to the visible viewport (+ margin) so
+                    // zooming in never allocates an 8192×8192 (~256 MB) surface.
+                    var visMinX = minX, visMaxX = maxX, visMinY = minY, visMaxY = maxY;
+                    if (typeof map.getSize === 'function' && typeof map.containerPointToLayerPoint === 'function') {
+                        var size = map.getSize();
+                        if (size && size.x > 0 && size.y > 0) {
+                            var vpTopLeft = map.containerPointToLayerPoint([0, 0]);
+                            var margin = Math.max(64, Math.round(Math.min(size.x, size.y) * 0.25));
+                            visMinX = Math.max(minX, vpTopLeft.x - margin - initCenterPx.x);
+                            visMinY = Math.max(minY, vpTopLeft.y - margin - initCenterPx.y);
+                            visMaxX = Math.min(maxX, vpTopLeft.x + size.x + margin - initCenterPx.x);
+                            visMaxY = Math.min(maxY, vpTopLeft.y + size.y + margin - initCenterPx.y);
+                        }
+                    }
 
                     var canvas = this._canvas;
-                    canvas.width  = cW;
-                    canvas.height = cH;
+                    var MAX_CANVAS = 4096;
+                    var cW = Math.min(Math.ceil(visMaxX - visMinX), MAX_CANVAS);
+                    var cH = Math.min(Math.ceil(visMaxY - visMinY), MAX_CANVAS);
+                    if (!(cW > 0) || !(cH > 0)) {
+                        canvas.style.display = 'none';
+                        return;
+                    }
+
+                    canvas.style.display = '';
+                    if (canvas.width !== cW) canvas.width = cW;
+                    if (canvas.height !== cH) canvas.height = cH;
                     canvas.style.opacity = this._opacity;
 
                     // Canvas ancorat față de initCenterPx (dreptunghiul nu se mișcă)
-                    canvas.style.left = (initCenterPx.x + minX) + 'px';
-                    canvas.style.top  = (initCenterPx.y + minY) + 'px';
+                    canvas.style.left = (initCenterPx.x + visMinX) + 'px';
+                    canvas.style.top  = (initCenterPx.y + visMinY) + 'px';
 
                     var ctx = canvas.getContext('2d');
                     ctx.clearRect(0, 0, cW, cH);
                     ctx.save();
 
                     // Origine = centrul FIX (initCenterPx) în coordonate canvas
-                    ctx.translate(-minX, -minY);
+                    ctx.translate(-visMinX, -visMinY);
                     ctx.rotate(angleRad);
 
                     // 1. Dreptunghi exterior — ANCORAT la origine (nu se mișcă)

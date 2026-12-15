@@ -26,7 +26,7 @@
     <link rel="stylesheet" href="css/leaflet.photon.css">
     <link rel="stylesheet" href="css/leaflet-measure.css">
     <link rel="stylesheet" href="css/fontawesome-all.min.css">
-    <link rel="stylesheet" href="css/styles.css?v=20261115-danish-rows">
+    <link rel="stylesheet" href="css/styles.css?v=20261215-vertical-slider-paint">
     <!-- 3D TERRAIN VIEW (2D ⇄ 3D) — MapLibre GL JS, vendored like Leaflet.
          maplibre-gl.css must come before our own sheet, which re-skins its
          controls; the SDK itself is only downloaded when 3D is opened. -->
@@ -5279,7 +5279,7 @@
     <script src="js/dataforsyningen-dhm-layer.js?v=20261014-dk-token-message"></script>
     <script src="js/lantmateriet-hojdmodell-layer.js?v=20261007-se-hojdmodell"></script>
     <!-- Physical-distance clustering for Patrimoniu pins and protection radiuses. -->
-    <script src="js/patrimoniu-clustering.js?v=20260914-patrimoniu-cluster"></script>
+    <script src="js/patrimoniu-clustering.js?v=20261215-zoom-freeze-fix"></script>
     <!-- Romania-only view lock: no globe gate and no country dock any more —
          the map is locked to Romania's bounds. Must load before map-app.js,
          which attaches it to the Leaflet map. -->
@@ -5320,13 +5320,13 @@
          See ROMAN_ROADS_PERFORMANCE.md. -->
     <script src="js/roman-roads-parser.js?v=20261104-roman-roads-complete"></script>
     <script src="js/roman-roads.js?v=20261104-roman-roads-complete"></script>
-    <script src="js/map-app.js?v=20261210-hillshade-sync"></script>
-    <script src="js/romania-heritage.js?v=20261102-ro-heritage"></script>
+    <script src="js/map-app.js?v=20261215-zoom-freeze-fix"></script>
+    <script src="js/romania-heritage.js?v=20261215-zoom-freeze-fix"></script>
     <link rel="stylesheet" href="css/romania-heritage.css?v=20261102-ro-heritage">
     <link rel="stylesheet" href="css/rvt-panel.css?v=20261101-robust-train">
     <link rel="stylesheet" href="css/map-window-layers.css?v=20261102-report-lidar-window">
     <link rel="stylesheet" href="css/window-resize.css?v=20261102-pwa-window-resize-bottom-clearance">
-    <script src="js/lidar-photo-filter.js?v=20261101-desktop-3d-hint" defer></script>
+    <script src="js/lidar-photo-filter.js?v=20261215-zoom-freeze-fix" defer></script>
     <script src="js/map-window-dock.js?v=20261101-robust-train"></script>
     <script src="js/rvt-panel.js?v=20261101-desktop-3d-hint" defer></script>
     <!-- Danish layers: panel rows, basemap-control buttons and the lazy
@@ -5379,7 +5379,7 @@
     <!-- Mutarea hărților istorice (gratuite + premium) prin long-press:
          switch ON = drag-ul mișcă suprapunerea istorică (maxim 6 km, persistent),
          long-press din nou + switch OFF = lock pe poziția curentă. -->
-    <script src="js/hist-shift.js?v=20261214-hist-shift-tiles"></script>
+    <script src="js/hist-shift.js?v=20261215-zoom-freeze-fix"></script>
     <!-- „Alte hărți / Other maps” — free sub-layer with non-georeferenced maps
          din două surse: Hungaricana (piramidă ECW cu hash, other-maps-tiles.js)
          și National Library of Scotland Map Finder (IIIF + WFS live,
@@ -5395,7 +5395,7 @@
     <script src="js/other-maps.js?v=20261124-map-rotate-fix"></script>
     <script src="js/offline-maps.js?v=20261024-uk-historical-maps"></script>
     <script src="js/battles-layer.js?v=20261020-3d-analysis-points"></script>
-    <script src="js/vertical-opacity-control.js?v=20261102-ro-heritage"></script>
+    <script src="js/vertical-opacity-control.js?v=20261215-vertical-slider-paint"></script>
     <!-- leaflet-heat rămâne în shell (pre-cache), dar nu mai e folosit de
          „Archeological Potential Sites": heatmap-ul de acolo e propriul raster de
          scoruri ancorat geografic, ca să nu alunece la zoom. -->

@@ -110,19 +110,27 @@
         return Math.max(0, highest);
     }
 
+    var CELL_KEY_BIAS = 33554432;   // 2^25; exact even for 1 m cells across Earth
+    var CELL_KEY_STRIDE = 67108864; // 2^26; 2^52 stays strictly inside MAX_SAFE_INTEGER
+
+    function numericCellKey(cx, cy) {
+        return (cx + CELL_KEY_BIAS) * CELL_KEY_STRIDE + (cy + CELL_KEY_BIAS);
+    }
+
     /** A tiny projected-metre grid used only as a candidate culling index. */
     function SpatialIndex(cellSizeM) {
         this.cellSizeM = Number(cellSizeM) > 0 ? Number(cellSizeM) : CONFIG.indexCellSizeM;
-        this.cells = Object.create(null);
+        this._invCellSize = 1 / this.cellSizeM;
+        this.cells = new Map();
         this.records = [];
     }
 
     SpatialIndex.prototype._key = function (cx, cy) {
-        return cx + ':' + cy;
+        return numericCellKey(cx, cy);
     };
 
     SpatialIndex.prototype._cell = function (x) {
-        return Math.floor(x / this.cellSizeM);
+        return Math.floor(x * this._invCellSize);
     };
 
     SpatialIndex.prototype.add = function (record) {
@@ -130,9 +138,12 @@
         ensureProjected(record);
         var cx = this._cell(record._clusterX);
         var cy = this._cell(record._clusterY);
-        var key = this._key(cx, cy);
-        var bucket = this.cells[key];
-        if (!bucket) bucket = this.cells[key] = [];
+        var key = numericCellKey(cx, cy);
+        var bucket = this.cells.get(key);
+        if (!bucket) {
+            bucket = [];
+            this.cells.set(key, bucket);
+        }
         bucket.push(record);
         this.records.push(record);
         record._clusterCellKey = key;
@@ -140,26 +151,35 @@
     };
 
     SpatialIndex.prototype.clear = function () {
-        this.cells = Object.create(null);
+        this.cells.clear();
         this.records.length = 0;
     };
 
     SpatialIndex.prototype.queryBBox = function (minX, minY, maxX, maxY) {
-        var minCX = this._cell(minX), maxCX = this._cell(maxX);
-        var minCY = this._cell(minY), maxCY = this._cell(maxY);
+        var inv = this._invCellSize;
+        var minCX = Math.floor(minX * inv), maxCX = Math.floor(maxX * inv);
+        var minCY = Math.floor(minY * inv), maxCY = Math.floor(maxY * inv);
         var cellCount = (maxCX - minCX + 1) * (maxCY - minCY + 1);
         // At country scale walking every empty grid cell costs more than a
         // single linear pass through the populated records.
         if (cellCount > 4096) {
-            return this.records.filter(function (record) {
-                return record._clusterX >= minX && record._clusterX <= maxX &&
-                    record._clusterY >= minY && record._clusterY <= maxY;
-            });
+            var all = this.records;
+            var filtered = [];
+            for (var r = 0; r < all.length; r++) {
+                var rec = all[r];
+                if (rec._clusterX >= minX && rec._clusterX <= maxX &&
+                    rec._clusterY >= minY && rec._clusterY <= maxY) {
+                    filtered.push(rec);
+                }
+            }
+            return filtered;
         }
         var result = [];
+        var cells = this.cells;
         for (var cy = minCY; cy <= maxCY; cy++) {
+            var cyOff = cy + CELL_KEY_BIAS;
             for (var cx = minCX; cx <= maxCX; cx++) {
-                var bucket = this.cells[this._key(cx, cy)];
+                var bucket = cells.get((cx + CELL_KEY_BIAS) * CELL_KEY_STRIDE + cyOff);
                 if (!bucket) continue;
                 for (var i = 0; i < bucket.length; i++) {
                     var record = bucket[i];
@@ -175,12 +195,15 @@
 
     SpatialIndex.prototype.queryRadius = function (x, y, radiusM) {
         var result = [];
-        var minCX = this._cell(x - radiusM), maxCX = this._cell(x + radiusM);
-        var minCY = this._cell(y - radiusM), maxCY = this._cell(y + radiusM);
+        var inv = this._invCellSize;
+        var minCX = Math.floor((x - radiusM) * inv), maxCX = Math.floor((x + radiusM) * inv);
+        var minCY = Math.floor((y - radiusM) * inv), maxCY = Math.floor((y + radiusM) * inv);
         var radius2 = radiusM * radiusM;
+        var cells = this.cells;
         for (var cy = minCY; cy <= maxCY; cy++) {
+            var cyOff = cy + CELL_KEY_BIAS;
             for (var cx = minCX; cx <= maxCX; cx++) {
-                var bucket = this.cells[this._key(cx, cy)];
+                var bucket = cells.get((cx + CELL_KEY_BIAS) * CELL_KEY_STRIDE + cyOff);
                 if (!bucket) continue;
                 for (var i = 0; i < bucket.length; i++) {
                     var record = bucket[i];
@@ -255,30 +278,58 @@
 
         var out = [];
         var distance2 = distanceM * distanceM;
+        var fastCells = (localIndex instanceof SpatialIndex) ? localIndex.cells : null;
+        var invCell = fastCells ? localIndex._invCellSize : 0;
         for (var seedIndex = 0; seedIndex < records.length; seedIndex++) {
             var seed = records[seedIndex];
             if (seed._clusterVisited === batch) continue;
 
-            var members = [];
             var queue = [seed];
             seed._clusterVisited = batch;
 
-            for (var qi = 0; qi < queue.length; qi++) {
-                var current = queue[qi];
-                members.push(current);
-                var near = localIndex.queryRadius(current._clusterX, current._clusterY, distanceM);
-                for (var ni = 0; ni < near.length; ni++) {
-                    var candidate = near[ni];
-                    if (candidate._clusterBatch !== batch || candidate._clusterVisited === batch) continue;
-                    var dx = candidate._clusterX - current._clusterX;
-                    var dy = candidate._clusterY - current._clusterY;
-                    if (dx * dx + dy * dy <= distance2) {
-                        candidate._clusterVisited = batch;
-                        queue.push(candidate);
+            if (fastCells) {
+                for (var qi = 0; qi < queue.length; qi++) {
+                    var current = queue[qi];
+                    var curX = current._clusterX, curY = current._clusterY;
+                    var minCX = Math.floor((curX - distanceM) * invCell);
+                    var maxCX = Math.floor((curX + distanceM) * invCell);
+                    var minCY = Math.floor((curY - distanceM) * invCell);
+                    var maxCY = Math.floor((curY + distanceM) * invCell);
+                    for (var cy = minCY; cy <= maxCY; cy++) {
+                        var cyOff = cy + CELL_KEY_BIAS;
+                        for (var cx = minCX; cx <= maxCX; cx++) {
+                            var bucket = fastCells.get((cx + CELL_KEY_BIAS) * CELL_KEY_STRIDE + cyOff);
+                            if (!bucket) continue;
+                            for (var bi = 0; bi < bucket.length; bi++) {
+                                var candidate = bucket[bi];
+                                if (candidate._clusterVisited === batch || candidate._clusterBatch !== batch) continue;
+                                var dx = candidate._clusterX - curX;
+                                var dy = candidate._clusterY - curY;
+                                if (dx * dx + dy * dy <= distance2) {
+                                    candidate._clusterVisited = batch;
+                                    queue.push(candidate);
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                for (var qi2 = 0; qi2 < queue.length; qi2++) {
+                    var cur2 = queue[qi2];
+                    var near = localIndex.queryRadius(cur2._clusterX, cur2._clusterY, distanceM);
+                    for (var ni = 0; ni < near.length; ni++) {
+                        var cand2 = near[ni];
+                        if (cand2._clusterVisited === batch || cand2._clusterBatch !== batch) continue;
+                        var dx2 = cand2._clusterX - cur2._clusterX;
+                        var dy2 = cand2._clusterY - cur2._clusterY;
+                        if (dx2 * dx2 + dy2 * dy2 <= distance2) {
+                            cand2._clusterVisited = batch;
+                            queue.push(cand2);
+                        }
                     }
                 }
             }
-            out.push(makeCluster(members));
+            out.push(makeCluster(queue));
         }
         return out;
     }

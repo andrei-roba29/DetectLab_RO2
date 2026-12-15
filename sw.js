@@ -1052,7 +1052,28 @@
 // v416: MapLibre's 3D mirror now honors saved historical-pane shifts; re-tags
 //   the historical-shift controller, 2D→3D mirror and terrain viewer.
 // v417: historical-pane offsets now track Leaflet's animated zoom transforms.
-const CACHE_NAME = 'detectlab-v419-hist-shift-tiles';
+// v420: eliminate multi-second UI freezes on layer toggle + zoom-in:
+//   - hist-shift.js: coalesce layeradd/layerremove bursts, skip non-target
+//     vector leaves, deduplicate collectLeaves with WeakSet, cache defOf().
+//   - geopackage-reader.js + romania-heritage.js: time-slice WKB + proj4
+//     decoding with mid-polygon abort and bounded feature cache; skip
+//     re-query/rebuild when zooming inside an already-complete bbox; chunk
+//     large layer.addData() inserts.
+//   - map-app.js: clip L.RotatedImageOverlay canvas to viewport and coalesce
+//     zoomend/moveend redraws; diff Patrimoniu polygons in place with lazy
+//     popups; cache _representativePoint; diff/prune OSM Places labels without
+//     clearing on zoomend; add willReadFrequently + verified-CORS guard to UAT.
+//   - patrimoniu-clustering.js: integer-keyed Map + inlined BFS cell scan.
+//   - lidar-photo-filter.js: cache painted parent tiles in composeParents()
+//     and hoist loop-invariant math / avoid per-pixel array allocations.
+// v421: isolate the vertical opacity mirror's frosted-glass backdrop-filter on
+//   a childless ::before layer (z-index: -1 inside isolation: isolate), promote
+//   the rotated slider and × close button strictly above it with explicit
+//   z-index + translateZ(0), drop backdrop-filter while hidden or during
+//   map-gesturing / distance drags (with a thicker fallback tint), and skip
+//   redundant 250 ms --slider-pct / textContent / aria-valuetext writes plus
+//   sync the Satellite opacity mirror immediately on open.
+const CACHE_NAME = 'detectlab-v421-vertical-slider-paint';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1095,6 +1116,16 @@ const PROTECTED_SITES_CACHE_KEY = 'protected-sites';
 // ── Static assets to pre-cache on install ──
 const PRECACHE_URLS = [
   // v399: Romanian Heritage sublayers (reader dependencies are local).
+  // v421: vertical opacity slider backdrop-filter isolation (older tags kept below).
+  'css/styles.css?v=20261215-vertical-slider-paint',
+  'js/vertical-opacity-control.js?v=20261215-vertical-slider-paint',
+  // v420: zoom-in freeze fixes (older tags kept below for installed shells).
+  'js/map-app.js?v=20261215-zoom-freeze-fix',
+  'js/romania-heritage.js?v=20261215-zoom-freeze-fix',
+  'js/geopackage-reader.js?v=20261215-zoom-freeze-fix',
+  'js/patrimoniu-clustering.js?v=20261215-zoom-freeze-fix',
+  'js/lidar-photo-filter.js?v=20261215-zoom-freeze-fix',
+  'js/hist-shift.js?v=20261215-zoom-freeze-fix',
   // v414: World Hillshade checkbox/map sync (js/romania-lock.js +
   //   js/map-app.js) — the build index.html now asks for.
   'js/map-app.js?v=20261210-hillshade-sync',
