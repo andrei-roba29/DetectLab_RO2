@@ -251,7 +251,10 @@
         var pct = span > 0 ? ((val - min) / span) * 100 : 0;
         if (pct < 0) pct = 0;
         if (pct > 100) pct = 100;
-        el.style.setProperty('--slider-pct', pct.toFixed(2) + '%');
+        var next = pct.toFixed(2) + '%';
+        if (typeof el.style.getPropertyValue === 'function' &&
+            el.style.getPropertyValue('--slider-pct') === next) return;
+        el.style.setProperty('--slider-pct', next);
     }
 
     function syncAllSlidersIn(rootNode) {
@@ -1011,8 +1014,14 @@
         }
         syncSliderFill(slot.source);
         syncSliderFill(slot.slider);
-        slot.output.textContent = slot.formatter(slot.source.value);
-        slot.slider.setAttribute('aria-valuetext', slot.output.textContent);
+        var formatted = slot.formatter(slot.source.value);
+        if (slot.output.textContent !== formatted) {
+            slot.output.textContent = formatted;
+        }
+        if (typeof slot.slider.getAttribute !== 'function' ||
+            slot.slider.getAttribute('aria-valuetext') !== formatted) {
+            slot.slider.setAttribute('aria-valuetext', formatted);
+        }
         if (slot === activeSlot) {
             updateDockRadius();
             if (slot.output.classList.contains('visible')) positionPeriodTip();
@@ -1045,8 +1054,14 @@
     function updatePeriodOutput() {
         if (!periodSlider || !periodOutput) return;
         syncSliderFill(periodSlider);
-        periodOutput.textContent = satPeriodLabel(periodSlider.value);
-        periodSlider.setAttribute('aria-valuetext', periodOutput.textContent);
+        var formatted = satPeriodLabel(periodSlider.value);
+        if (periodOutput.textContent !== formatted) {
+            periodOutput.textContent = formatted;
+        }
+        if (typeof periodSlider.getAttribute !== 'function' ||
+            periodSlider.getAttribute('aria-valuetext') !== formatted) {
+            periodSlider.setAttribute('aria-valuetext', formatted);
+        }
     }
 
     function syncPeriodFromSource() {
@@ -1115,6 +1130,7 @@
            pornește automat (Satellite e strat de bază fără comutator, deci
            apelul rămâne un no-op intenționat — vezi LAYER_TOGGLE_MAP). */
         setLayerActiveForSource(opacitySource.id, true, true);
+        syncFromSource(primarySlot);
 
         /* The current percentage peeks briefly when the mirror opens, then
            fades — it only stays up while the value is actually changed. */

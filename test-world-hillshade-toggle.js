@@ -119,11 +119,12 @@ const HS_KEY = 'detectlab_world_hillshade_v1';
     /* — shell wiring: installed PWAs must receive the fix — */
     assert(indexHtml.includes('js/romania-lock.js?v=' + TAG),
         'index.html loads js/romania-lock.js?v=' + TAG);
-    assert(indexHtml.includes('js/map-app.js?v=' + TAG),
-        'index.html loads js/map-app.js?v=' + TAG);
+    const mapAppTagMatch = indexHtml.match(/js\/map-app\.js\?v=([^"' >]+)/);
+    assert(mapAppTagMatch && mapAppTagMatch[1] >= TAG,
+        'index.html loads js/map-app.js?v=' + TAG + ' or newer');
     assert(swJs.includes("'js/romania-lock.js?v=" + TAG + "'"),
         'sw.js precaches the romania-lock build index.html asks for');
-    assert(swJs.includes("'js/map-app.js?v=" + TAG + "'"),
+    assert(swJs.includes("'js/map-app.js?v=" + mapAppTagMatch[1] + "'"),
         'sw.js precaches the map-app build index.html asks for');
     const shell = Number((swJs.match(/const CACHE_NAME = 'detectlab-v(\d+)-/) || [])[1] || 0);
     assert(shell >= 414, 'the shell cache moved to v414 (found v' + shell + ')');

@@ -103,19 +103,31 @@
 
     function registry() { return root.DetectLabLayers || null; }
 
+    var defCache = new WeakMap();
     function defOf(layer) {
+        if (!layer || typeof layer !== 'object') return null;
         var reg = registry();
         if (!reg) return null;
-        var id = layer && (layer._dlDefId || (layer.options && layer.options.dlDefId));
-        if (id) { try { return reg.get(id); } catch (e) { /* fall through */ } }
-        if (!reg.matchDef) return null;
-        try {
-            return reg.matchDef({
-                url: (layer && layer._url) || (layer && layer.options && layer.options.url) || '',
-                layers: layer && layer.options && (layer.options.layers || layer.options.layer),
-                version: layer && layer.options && layer.options.version
-            });
-        } catch (e) { return null; }
+        var opts = layer.options;
+        var id = layer._dlDefId || (opts && opts.dlDefId) || '';
+        var url = layer._url || (opts && opts.url) || '';
+        if (!id && !url) return null;
+        var layersOpt = opts && (opts.layers || opts.layer);
+        var version = opts && opts.version;
+        var cached = defCache.get(layer);
+        if (cached && cached.reg === reg && cached.id === id && cached.url === url &&
+            cached.layers === layersOpt && cached.version === version) {
+            return cached.def;
+        }
+        var def = null;
+        if (id) { try { def = reg.get(id); } catch (e) { def = null; } }
+        if (!def && reg.matchDef && url) {
+            try {
+                def = reg.matchDef({ url: url, layers: layersOpt, version: version }) || null;
+            } catch (e) { def = null; }
+        }
+        defCache.set(layer, { reg: reg, id: id, url: url, layers: layersOpt, version: version, def: def });
+        return def;
     }
 
     function defTitle(def) {
@@ -124,15 +136,26 @@
         return (def.title && (def.title[lang()] || def.title.en || def.title.ro)) || def.id || '';
     }
 
-    function collectLeaves(layer, out) {
-        if (!layer) return;
+    function isPotentialTarget(layer) {
+        if (!layer || typeof layer !== 'object') return false;
+        if (typeof layer.eachLayer === 'function') return true;
+        var opts = layer.options;
+        if (opts && opts.pane && EXTRA_PANES[opts.pane]) return true;
+        if (layer._dlDefId || (opts && (opts.dlDefId || opts.url)) || layer._url) return true;
+        if (typeof layer.getTileUrl === 'function' || typeof layer._getTiledPixelBounds === 'function') return true;
+        return !!(root.L && root.L.ImageOverlay && layer instanceof root.L.ImageOverlay);
+    }
+
+    function collectLeaves(layer, seen, visit) {
+        if (!layer || typeof layer !== 'object' || seen.has(layer)) return;
+        seen.add(layer);
         if (typeof layer.eachLayer === 'function' && typeof layer.getTileUrl !== 'function' &&
             !(root.L && root.L.ImageOverlay && layer instanceof root.L.ImageOverlay)) {
             var kids = 0;
-            try { layer.eachLayer(function (child) { kids += 1; collectLeaves(child, out); }); } catch (e) { /* leaf */ }
+            try { layer.eachLayer(function (child) { kids += 1; collectLeaves(child, seen, visit); }); } catch (e) { /* leaf */ }
             if (kids) return;
         }
-        out.push(layer);
+        visit(layer);
     }
 
     // CSS moves the pane, but Leaflet still requests the unshifted viewport.
@@ -170,41 +193,50 @@
         var targets = {};
         var map = state.map;
         if (!map || typeof map.eachLayer !== 'function') { state.targets = targets; return targets; }
-        var leaves = [];
-        map.eachLayer(function (layer) { collectLeaves(layer, leaves); });
-        leaves.forEach(function (layer) {
-            var pane = layer && layer.options && layer.options.pane;
-            if (!pane) return;
-            var def = defOf(layer);
-            var isHist = (def && HIST_GROUPS[def.group]) || EXTRA_PANES[pane];
-            if (!isHist) return;
-            trackGrid(layer, pane);
-            var z = 0;
-            try {
-                var el = map.getPane(pane);
-                z = el ? (parseInt(el.style.zIndex, 10) || 0) : 0;
-            } catch (e) { z = 0; }
-            if (!targets[pane] || (def && !targets[pane].defId)) {
-                targets[pane] = {
-                    pane: pane,
-                    defId: def ? def.id : null,
-                    label: (def && defTitle(def)) || (layer.options && layer.options.name) || pane.replace(/^pane_/, '').replace(/_/g, ' '),
-                    z: z
-                };
-            }
+        var seen = new WeakSet();
+        map.eachLayer(function (rootLayer) {
+            collectLeaves(rootLayer, seen, function (layer) {
+                var opts = layer.options;
+                var pane = opts && opts.pane;
+                if (!pane) return;
+                var isExtra = !!EXTRA_PANES[pane];
+                var hasIdentity = !!(layer._dlDefId || layer._url || (opts && (opts.dlDefId || opts.url)));
+                if (!isExtra && !hasIdentity) return;
+                var def = hasIdentity ? defOf(layer) : null;
+                var isHist = (def && HIST_GROUPS[def.group]) || isExtra;
+                if (!isHist) return;
+                trackGrid(layer, pane);
+                var z = 0;
+                try {
+                    var el = map.getPane(pane);
+                    z = el ? (parseInt(el.style.zIndex, 10) || 0) : 0;
+                } catch (e) { z = 0; }
+                if (!targets[pane] || (def && !targets[pane].defId)) {
+                    targets[pane] = {
+                        pane: pane,
+                        defId: def ? def.id : null,
+                        label: (def && defTitle(def)) || (opts && opts.name) || pane.replace(/^pane_/, '').replace(/_/g, ' '),
+                        z: z
+                    };
+                }
+            });
         });
         state.targets = targets;
         if (!state.selectedPane || !targets[state.selectedPane]) {
-            var sorted = Object.keys(targets).map(function (k) { return targets[k]; })
-                .sort(function (a, b) { return b.z - a.z; });
+            var sorted = sortedTargets();
             state.selectedPane = sorted.length ? sorted[0].pane : null;
         }
         return targets;
     }
 
-    function activeTargets() {
-        return Object.keys(discover()).map(function (k) { return state.targets[k]; })
+    function sortedTargets() {
+        return Object.keys(state.targets).map(function (k) { return state.targets[k]; })
             .sort(function (a, b) { return b.z - a.z; });
+    }
+
+    function activeTargets() {
+        discover();
+        return sortedTargets();
     }
 
     /* ── offsets ─────────────────────────────────────────────────────────── */
@@ -352,10 +384,10 @@
         return panel;
     }
 
-    function paintPanel() {
+    function paintPanel(reuseTargets) {
         var panel = state.panel;
         if (!panel) return;
-        var targets = activeTargets();
+        var targets = reuseTargets ? sortedTargets() : activeTargets();
         panel.querySelector('.hist-shift-title').textContent = t('title');
         panel.querySelector('.hist-shift-reset').textContent = t('reset');
         var select = panel.querySelector('.hist-shift-select');
@@ -387,7 +419,7 @@
         var panel = ensurePanel();
         if (!panel) return;
         discover();
-        paintPanel();
+        paintPanel(true);
         panel.style.display = '';
     }
     function hidePanel() { if (state.panel) state.panel.style.display = 'none'; }
@@ -509,7 +541,23 @@
             else if (state.enabled) ev.preventDefault();
         });
         if (typeof map.on === 'function') {
-            map.on('layeradd layerremove', function () { discover(); applyAll(); if (state.panel && state.panel.style.display !== 'none') paintPanel(); });
+            var layerSyncScheduled = false;
+            var flushLayerSync = function () {
+                layerSyncScheduled = false;
+                if (state.map !== map) return;
+                discover();
+                applyAll();
+                if (state.panel && state.panel.style.display !== 'none') paintPanel(true);
+            };
+            var scheduleLayerSync = function (ev) {
+                if (ev && ev.layer && !isPotentialTarget(ev.layer)) return;
+                if (layerSyncScheduled) return;
+                layerSyncScheduled = true;
+                if (typeof root.queueMicrotask === 'function') root.queueMicrotask(flushLayerSync);
+                else if (typeof queueMicrotask === 'function') queueMicrotask(flushLayerSync);
+                else root.setTimeout(flushLayerSync, 0);
+            };
+            map.on('layeradd layerremove', scheduleLayerSync);
             /* Keep the projected-metre offset attached throughout Leaflet's
              * zoom animation, not just after zoomend. Pinch emits live `zoom`
              * events; wheel/double-click transitions use `zoomanim`. */

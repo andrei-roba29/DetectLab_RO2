@@ -5079,7 +5079,8 @@
             box-shadow: var(--ctl-shadow);
             -webkit-backdrop-filter: var(--ctl-blur);
             backdrop-filter: var(--ctl-blur);
-            transform: translateY(-50%) translateX(16px) scale(0.96);
+            isolation: isolate;
+            transform: translate3d(16px, -50%, 0);
             transform-origin: center right;
             opacity: 0;
             visibility: hidden;
@@ -5100,8 +5101,58 @@
             opacity: 1;
             visibility: visible;
             pointer-events: auto;
-            transform: translateY(-50%) translateX(0) scale(1);
+            transform: translate3d(0, -50%, 0);
             transition-delay: 0s;
+        }
+
+        /* ── Isolated frosted-glass backing for live map mirrors ──
+           Keeping backdrop-filter directly on the grid container lets Chromium
+           (Android Chrome / installed PWA WebView) and WebKit occasionally
+           paint only the blurred semi-transparent card while dropping or
+           occluding the rotated <input type="range"> track/thumb and the ×
+           close button — especially when body.map-gesturing toggles
+           backdrop-filter off/on, while the card animates over fading map
+           tiles / 3D WebGL, or with overhanging nested backdrop-filter
+           children (.vertical-opacity-caption, period chip,
+           .vertical-opacity-actions buttons). Moving the glass surface onto a
+           childless ::before sibling at z-index: -1 inside this isolated
+           stacking context keeps the exact --ctl-* look and 1px border box
+           geometry (inset: -1px), breaks nested backdrop-filter chains, and
+           keeps the blur pass off while the card is hidden. */
+        .map-frame .vertical-opacity-control {
+            background: transparent;
+            border-color: transparent;
+            box-shadow: none;
+            -webkit-backdrop-filter: none;
+            backdrop-filter: none;
+        }
+
+        .map-frame .vertical-opacity-control:hover {
+            border-color: transparent;
+        }
+
+        .map-frame .vertical-opacity-control::before {
+            content: '';
+            position: absolute;
+            inset: -1px;
+            z-index: -1;
+            background: var(--ctl-bg);
+            border: 1px solid var(--ctl-border);
+            border-radius: var(--ctl-radius);
+            box-shadow: var(--ctl-shadow);
+            -webkit-backdrop-filter: none;
+            backdrop-filter: none;
+            pointer-events: none;
+            transition: background-color 0.18s ease, border-color 0.18s ease;
+        }
+
+        .map-frame .vertical-opacity-control.visible:not(.auth-hidden)::before {
+            -webkit-backdrop-filter: var(--ctl-blur);
+            backdrop-filter: var(--ctl-blur);
+        }
+
+        .map-frame .vertical-opacity-control:hover::before {
+            border-color: var(--ctl-border-hover);
         }
 
         .vertical-opacity-close {
@@ -5128,6 +5179,10 @@
             font: 400 16px/1 'Outfit', sans-serif;
             cursor: pointer;
             touch-action: manipulation;
+            -webkit-transform: translateZ(0);
+            transform: translateZ(0);
+            -webkit-backface-visibility: hidden;
+            backface-visibility: hidden;
             transition: color 0.15s, background 0.15s, border-color 0.15s, transform 0.15s;
         }
 
@@ -5150,7 +5205,8 @@
             color: var(--ctl-icon-hover);
             background: var(--ctl-bg-hover);
             border-color: var(--ctl-border-hover);
-            transform: scale(1.1);
+            -webkit-transform: translateZ(0) scale(1.1);
+            transform: translateZ(0) scale(1.1);
             outline: none;
         }
 
@@ -5175,6 +5231,8 @@
            below) and collapses when the JS leaves it empty (opacity mirrors
            carry no caption). */
         .vertical-opacity-title {
+            position: relative;
+            z-index: 1;
             grid-column: 1;
             grid-row: 1 / -1;
             align-self: center;
@@ -5200,6 +5258,7 @@
            swallowing map taps just above the card. */
         .vertical-opacity-caption {
             position: absolute;
+            z-index: 3;
             bottom: calc(100% + 7px);
             left: 50%;
             transform: translateX(-50%);
@@ -5247,11 +5306,16 @@
 
         .vertical-opacity-slider-wrap {
             position: relative;
+            z-index: 1;
             grid-column: 2;
             grid-row: 1;
             align-self: stretch;
             width: 16px;
             min-height: 120px;
+            -webkit-transform: translateZ(0);
+            transform: translateZ(0);
+            -webkit-backface-visibility: hidden;
+            backface-visibility: hidden;
         }
 
         /* The range remains logically horizontal and is rotated. This keeps
@@ -5280,8 +5344,11 @@
             outline: none;
             cursor: pointer;
             touch-action: none;
-            transform: translate(-50%, -50%) rotate(-90deg);
+            -webkit-transform: translate3d(-50%, -50%, 0) rotate(-90deg);
+            transform: translate3d(-50%, -50%, 0) rotate(-90deg);
             transform-origin: center;
+            -webkit-backface-visibility: hidden;
+            backface-visibility: hidden;
         }
 
         .vertical-opacity-slider:focus-visible {
@@ -5336,6 +5403,8 @@
         }
 
         .vertical-opacity-value {
+            position: relative;
+            z-index: 1;
             grid-column: 1 / -1;
             grid-row: 2;
             min-width: 0;
@@ -5600,7 +5669,10 @@
             align-items: center;
             justify-content: center;
             overflow: visible;
-            transform: translateY(-50%);
+            -webkit-transform: translate3d(0, -50%, 0);
+            transform: translate3d(0, -50%, 0);
+            -webkit-backface-visibility: hidden;
+            backface-visibility: hidden;
             z-index: 3;
         }
 
@@ -6122,7 +6194,8 @@
         }
 
         @media (prefers-reduced-motion: reduce) {
-            .vertical-opacity-control {
+            .vertical-opacity-control,
+            .map-frame .vertical-opacity-control::before {
                 transition: none;
             }
             .vertical-opacity-close {
@@ -6418,6 +6491,16 @@
         body.map-gesturing *,
         body.map-gesturing *::before,
         body.map-gesturing *::after {
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+        }
+        /* Keep the vertical mirror's isolated backing readable (and defrosted
+           during analysis-radius drags too) without touching its foreground
+           slider and close-button layers. */
+        body.lidar-distance-dragging .map-frame .vertical-opacity-control::before,
+        body.arch-distance-dragging .map-frame .vertical-opacity-control::before,
+        body.map-gesturing .map-frame .vertical-opacity-control::before {
+            background: rgba(24, 19, 40, 0.72);
             backdrop-filter: none !important;
             -webkit-backdrop-filter: none !important;
         }

@@ -7,6 +7,7 @@
     var doc = root.document;
     if (!doc) return;
     var TAG = '20261102-ro-heritage';
+    var READER_TAG = '20261215-zoom-freeze-fix';
     var SOURCE = 'https://dacboefvooxgsngxkavx.supabase.co/storage/v1/object/public/Harti/ariinaturaleprotejate.gpkg';
     var MIN_ZOOM = 8;
     var rawToggle = root.togglePatrimoniuLayer;
@@ -22,7 +23,8 @@
         layer: null, renderer: null, reader: null, aborter: null,
         epoch: 0, view: 0, busy: false, pending: false, timer: null,
         status: '', count: 0, expanded: true,
-        collection: null, dataRevision: 0, mirrorCache: null
+        collection: null, dataRevision: 0, mirrorCache: null,
+        coveredBbox: null, coveredTruncated: false
     };
     var scripts = {};
     var TEXT = {
@@ -100,6 +102,8 @@
         state.collection = null;
         state.dataRevision++;
         state.mirrorCache = null;
+        state.coveredBbox = null;
+        state.coveredTruncated = false;
         if (state.layer) state.layer.clearLayers();
     }
     function mirrorFeatures() {
@@ -162,7 +166,7 @@
         var loads = [];
         if (!root.Comlink) loads.push(script('js/vendor/geopackage/comlink.js'));
         if (!root.proj4) loads.push(script('js/vendor/geopackage/proj4.js'));
-        if (!root.DetectLabGeoPackage) loads.push(script('js/geopackage-reader.js?v=' + TAG));
+        if (!root.DetectLabGeoPackage) loads.push(script('js/geopackage-reader.js?v=' + READER_TAG));
         await Promise.all(loads);
         if (!root.Comlink || !root.proj4 || !root.DetectLabGeoPackage) throw new Error('geopackage_asset_unavailable');
         return root.DetectLabGeoPackage;
@@ -179,12 +183,28 @@
         clearNaturalData();
         status('');
     }
+    function bboxContained(inner, outer) {
+        return !!outer &&
+            inner[0] >= outer[0] && inner[1] >= outer[1] &&
+            inner[2] <= outer[2] && inner[3] <= outer[3];
+    }
+    function nowMs() {
+        return (root.performance && typeof root.performance.now === 'function')
+            ? root.performance.now() : Date.now();
+    }
     async function loadNatural() {
         if (!state.natural) return;
         if (state.busy) { state.pending = true; return; }
         if (map.getZoom() < MIN_ZOOM) {
             clearNaturalData();
             status('zoom'); return;
+        }
+        // map-rotate.js makes getBounds() cover all four visible corners.
+        var bounds = map.getBounds();
+        var bbox = [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()];
+        if (state.layer && !state.coveredTruncated && bboxContained(bbox, state.coveredBbox)) {
+            if (!map.hasLayer(state.layer)) state.layer.addTo(map);
+            return;
         }
         state.busy = true; state.pending = false;
         var epoch = state.epoch, revision = state.view;
@@ -202,19 +222,38 @@
                 if (epoch !== state.epoch || !state.natural) { reader.close(); return; }
                 state.reader = reader;
             }
-            // map-rotate.js makes getBounds() cover all four visible corners.
-            var bounds = map.getBounds();
-            var bbox = [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()];
-            var fc = await state.reader.features(bbox, 250);
+            var fc = await state.reader.features(bbox, 250, {
+                isStale: function () { return epoch !== state.epoch || revision !== state.view || !state.natural; }
+            });
             // A late query may never resurrect an off layer or replace a newer
             // viewport. One pending update coalesces an entire pan/zoom gesture.
             if (epoch !== state.epoch || revision !== state.view || !state.natural) return;
             var layer = ensureLayer();
             clearNaturalData();
+            var list = Array.isArray(fc.features) ? fc.features : [];
+            if (list.length <= 20) {
+                layer.addData(fc);
+            } else {
+                var sliceStart = nowMs();
+                for (var i = 0; i < list.length; i++) {
+                    layer.addData(list[i]);
+                    if (i + 1 < list.length && nowMs() - sliceStart >= 8) {
+                        await new Promise(function (resolve) { setTimeout(resolve, 0); });
+                        if (epoch !== state.epoch || revision !== state.view || !state.natural) {
+                            clearNaturalData();
+                            return;
+                        }
+                        sliceStart = nowMs();
+                    }
+                }
+            }
             state.collection = fc;
-            layer.addData(fc);
+            state.dataRevision++;
+            state.mirrorCache = null;
+            state.coveredBbox = bbox.slice();
+            state.coveredTruncated = !!fc.truncated;
             if (!map.hasLayer(layer)) layer.addTo(map);
-            status(fc.truncated ? 'partial' : fc.features.length ? 'shown' : 'none', fc.features.length);
+            status(fc.truncated ? 'partial' : list.length ? 'shown' : 'none', list.length);
         } catch (error) {
             if (epoch !== state.epoch || !state.natural || error.name === 'AbortError') return;
             clearNaturalData();
@@ -298,7 +337,7 @@
     });
     root.DetectLabRomanianHeritage = {
         source: SOURCE, minZoom: MIN_ZOOM,
-        refresh: schedule,
+        refresh: function () { state.coveredBbox = null; state.coveredTruncated = false; schedule(); },
         state: function () { return { archaeology: state.archaeology, natural: state.natural, naturalOpacity: state.naturalOpacity }; }
     };
     archaeologyName();

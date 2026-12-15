@@ -13,6 +13,18 @@
     var MAX_VERTICES = 750000;
     var MAX_QUERY_BYTES = 12 * 1024 * 1024;
     var MAX_READ_BYTES = 48 * 1024 * 1024;
+    var MAX_CACHED_FEATURES = 500;
+    var MAX_CACHED_VERTICES = 400000;
+    var SLICE_MS = 8;
+    var YIELD_VERTEX_STRIDE = 2048;
+
+    function nowMs() {
+        return (root.performance && typeof root.performance.now === 'function')
+            ? root.performance.now() : Date.now();
+    }
+    function yieldMain() {
+        return new Promise(function (resolve) { setTimeout(resolve, 0); });
+    }
 
     function fail(code) { throw new Error(code); }
     function view(bytes) {
@@ -92,6 +104,73 @@
         return geometry(0);
     }
 
+    async function decodeGeometryAsync(bytes, transform, shouldAbort, abortError, budget) {
+        var h = header(bytes);
+        if (h.empty) return { geometry: null, vertices: 0 };
+        var v = h.view, at = h.offset, vertices = 0;
+        function need(n) { if (at + n > v.byteLength) fail('invalid_wkb'); }
+        function uint(le) { need(4); var n = v.getUint32(at, le); at += 4; return n; }
+        function number(le) { need(8); var n = v.getFloat64(at, le); at += 8; return n; }
+        function point() {
+            if (++vertices > MAX_VERTICES) fail('geometry_too_large');
+            var x = number(curLe), y = number(curLe);
+            for (var d = 2; d < curDims; d++) number(curLe);
+            if (Number.isNaN(x) && Number.isNaN(y)) return null;
+            if (!Number.isFinite(x) || !Number.isFinite(y)) fail('invalid_coordinates');
+            var p = transform ? transform([x, y]) : [x, y];
+            if (!p || !Number.isFinite(p[0]) || !Number.isFinite(p[1])) fail('invalid_coordinates');
+            return p;
+        }
+        var curLe = true, curDims = 2;
+        async function points(le, dims) {
+            var count = uint(le), out = new Array(count);
+            if (count > MAX_VERTICES - vertices) fail('geometry_too_large');
+            for (var i = 0; i < count; i++) {
+                curLe = le; curDims = dims;
+                var p = point();
+                if (!p) fail('invalid_wkb');
+                out[i] = p;
+                if ((vertices & (YIELD_VERTEX_STRIDE - 1)) === 0 && nowMs() - budget.start >= SLICE_MS) {
+                    if (shouldAbort()) throw abortError();
+                    await yieldMain();
+                    if (shouldAbort()) throw abortError();
+                    budget.start = nowMs();
+                }
+            }
+            return out;
+        }
+        async function geometry(depth) {
+            if (depth > 16) fail('invalid_wkb');
+            need(5);
+            var endian = v.getUint8(at++);
+            if (endian > 1) fail('invalid_wkb');
+            var le = !!endian, raw = uint(le), iso = raw & 0x0fffffff;
+            var dims = 2 + ((raw & 0x80000000) || Math.floor(iso / 1000) % 2 ? 1 : 0) +
+                ((raw & 0x40000000) || Math.floor(iso / 1000) >= 2 ? 1 : 0);
+            var type = iso % 1000;
+            if (raw & 0x20000000) uint(le);
+            if (type === 1) { curLe = le; curDims = dims; var p = point(); return p ? { type: 'Point', coordinates: p } : null; }
+            if (type === 2) return { type: 'LineString', coordinates: await points(le, dims) };
+            var count = uint(le), out = [];
+            if (count > MAX_VERTICES) fail('geometry_too_large');
+            if (type === 3) {
+                for (var r = 0; r < count; r++) out.push(await points(le, dims));
+                return { type: 'Polygon', coordinates: out };
+            }
+            if (type < 4 || type > 7) fail('unsupported_wkb_type');
+            var names = { 4: 'MultiPoint', 5: 'MultiLineString', 6: 'MultiPolygon', 7: 'GeometryCollection' };
+            var childNames = { 4: 'Point', 5: 'LineString', 6: 'Polygon' };
+            for (var c = 0; c < count; c++) {
+                var child = await geometry(depth + 1);
+                if (!child) continue;
+                if (type !== 7 && child.type !== childNames[type]) fail('invalid_wkb');
+                out.push(type === 7 ? child : child.coordinates);
+            }
+            return type === 7 ? { type: names[type], geometries: out } : { type: names[type], coordinates: out };
+        }
+        return { geometry: await geometry(0), vertices: vertices };
+    }
+
     function intersects(a, b) { return a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1]; }
 
     /* Read the standard SQLite RTree shadow nodes, not the virtual table.
@@ -165,13 +244,30 @@
     async function open(url, options) {
         options = options || {};
         var worker, db, stopped = false, pending = new Set(), tables = [];
+        var featureCache = new Map(), cachedVertices = 0;
         var aborter = new AbortController(), signal = options.signal;
         function abortError() { var e = new Error('GeoPackage closed'); e.name = 'AbortError'; return e; }
+        function rememberFeature(key, feature, verts) {
+            if (!feature || verts > MAX_CACHED_VERTICES) return;
+            if (featureCache.has(key)) {
+                cachedVertices -= featureCache.get(key).vertices;
+                featureCache.delete(key);
+            }
+            while ((featureCache.size >= MAX_CACHED_FEATURES || cachedVertices + verts > MAX_CACHED_VERTICES) && featureCache.size) {
+                var oldestKey = featureCache.keys().next().value;
+                cachedVertices -= featureCache.get(oldestKey).vertices;
+                featureCache.delete(oldestKey);
+            }
+            featureCache.set(key, { feature: feature, vertices: verts });
+            cachedVertices += verts;
+        }
         function close(reason) {
             if (stopped) return;
             stopped = true;
             aborter.abort();
             if (worker) worker.terminate();
+            featureCache.clear();
+            cachedVertices = 0;
             var error = reason instanceof Error ? reason : abortError();
             pending.forEach(function (cancel) { cancel(error); });
             pending.clear();
@@ -257,11 +353,15 @@
             return {
                 close: close,
                 stats: function () { return guard(remote.getStats()); },
-                features: async function (bbox, limit) {
+                features: async function (bbox, limit, queryOptions) {
                     if (!bbox || bbox.length !== 4 || !bbox.every(Number.isFinite) || bbox[0] >= bbox[2] || bbox[1] >= bbox[3]) fail('invalid_bbox');
                     limit = Math.max(1, Math.min(500, limit || 250));
+                    var isStale = queryOptions && typeof queryOptions.isStale === 'function' ? queryOptions.isStale : null;
+                    function shouldAbort() { return stopped || !!(isStale && isStale()); }
                     var features = [], usedBytes = 0, truncated = false;
+                    var budget = { start: nowMs() };
                     for (var t = 0; t < tables.length; t++) {
+                        if (shouldAbort()) throw abortError();
                         var table = tables[t], projected = projectBounds(bbox, table.projection.inverse);
                         var ids = table.nodes ? indexHits(table.nodes, projected) : table.envelopes.filter(function (r) { return intersects(r.bbox, projected); }).map(function (r) { return r.id; });
                         ids.sort(function (a, b) { return a - b; });
@@ -272,26 +372,57 @@
                         // SQLite's length(blob) does not read geometry overflow
                         // pages. Bound the payload before selecting any blobs.
                         var sizes = await query('SELECT ' + quote(table.pk) + ' AS id, length(' + quote(table.geom) + ') AS size FROM ' + quote(table.name) + ' WHERE ' + quote(table.pk) + ' IN (' + placeholders + ')', ids);
+                        if (shouldAbort()) throw abortError();
                         var accepted = sizes.filter(function (r) {
                             if (usedBytes + r.size > MAX_QUERY_BYTES) { truncated = true; return false; }
                             usedBytes += r.size; return true;
                         }).map(function (r) { return r.id; });
                         if (!accepted.length) continue;
-                        var rows = await query('SELECT * FROM ' + quote(table.name) + ' WHERE ' + quote(table.pk) + ' IN (' + accepted.map(function () { return '?'; }).join(',') + ')', accepted);
-                        for (var r = 0; r < rows.length; r++) {
-                            if (stopped) throw abortError();
-                            var properties = rows[r], blob = properties[table.geom];
-                            delete properties[table.geom];
-                            if (!blob) continue;
-                            var geometry;
-                            try { geometry = decodeGeometry(blob, table.projection.forward); }
-                            catch (error) {
-                                if (error.message !== 'geometry_too_large') throw error;
-                                truncated = true; continue;
+                        var byId = new Map(), missing = [];
+                        for (var a = 0; a < accepted.length; a++) {
+                            var aid = accepted[a], cKey = table.name + '/' + aid;
+                            var hit = featureCache.get(cKey);
+                            if (hit) {
+                                // Refresh LRU recency.
+                                featureCache.delete(cKey);
+                                featureCache.set(cKey, hit);
+                                byId.set(aid, hit.feature);
+                            } else {
+                                missing.push(aid);
                             }
-                            if (geometry) features.push({ type: 'Feature', id: table.name + '/' + properties[table.pk], properties: properties, geometry: geometry });
-                            // Let a phone paint/respond between large polygons.
-                            if (r % 8 === 0) await new Promise(function (resolve) { setTimeout(resolve, 0); });
+                        }
+                        if (missing.length) {
+                            var rows = await query('SELECT * FROM ' + quote(table.name) + ' WHERE ' + quote(table.pk) + ' IN (' + missing.map(function () { return '?'; }).join(',') + ')', missing);
+                            budget.start = nowMs();
+                            for (var r = 0; r < rows.length; r++) {
+                                if (shouldAbort()) throw abortError();
+                                var properties = rows[r], blob = properties[table.geom];
+                                delete properties[table.geom];
+                                if (!blob) continue;
+                                var decoded;
+                                try { decoded = await decodeGeometryAsync(blob, table.projection.forward, shouldAbort, abortError, budget); }
+                                catch (error) {
+                                    if (error.message !== 'geometry_too_large') throw error;
+                                    truncated = true; continue;
+                                }
+                                if (decoded && decoded.geometry) {
+                                    var pkVal = properties[table.pk];
+                                    var fid = table.name + '/' + pkVal;
+                                    var feat = { type: 'Feature', id: fid, properties: properties, geometry: decoded.geometry };
+                                    rememberFeature(fid, feat, decoded.vertices);
+                                    byId.set(pkVal, feat);
+                                }
+                                // Yield by elapsed time rather than row count so a handful of
+                                // huge Stereo 70 polygons cannot freeze the UI thread.
+                                if (nowMs() - budget.start >= SLICE_MS) {
+                                    await yieldMain();
+                                    budget.start = nowMs();
+                                }
+                            }
+                        }
+                        for (var k = 0; k < accepted.length; k++) {
+                            var item = byId.get(accepted[k]);
+                            if (item) features.push(item);
                         }
                     }
                     return { type: 'FeatureCollection', features: features, truncated: truncated };

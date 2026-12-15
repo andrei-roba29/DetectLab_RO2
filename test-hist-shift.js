@@ -190,7 +190,7 @@ assert.ok(restoredWin.DetectLabHistShift.getRevision() > 0,
     assert.ok(Math.abs(diagonal.x + 7200) < 1e-9 && Math.abs(diagonal.y - 9600) < 1e-9,
         'diagonal clamp preserves direction and caps magnitude at 12 km, not individual axes');
     for (const file of ['index.html', 'sw.js']) {
-        assert.ok(read(file).includes('js/hist-shift.js?v=20261214-hist-shift-tiles'),
+        assert.ok(read(file).includes('js/hist-shift.js?v=20261215-zoom-freeze-fix'),
             file + ' loads the extended-range module');
     }
 
@@ -332,12 +332,13 @@ assert.ok(restoredWin.DetectLabHistShift.getRevision() > 0,
 
     // Static wiring
     const index = read('index.html'), sw = read('sw.js'), css = read('css/hist-shift.css');
-    assert.ok(index.includes('js/hist-shift.js?v=20261214-hist-shift-tiles'), 'index loads hist-shift');
+    assert.ok(index.includes('js/hist-shift.js?v=20261215-zoom-freeze-fix'), 'index loads hist-shift');
     assert.ok(index.includes('css/hist-shift.css?v=20261212-hist-shift-zoom'), 'index loads hist-shift css');
-    assert.ok(sw.includes("'js/hist-shift.js?v=20261214-hist-shift-tiles'"), 'sw precaches hist-shift');
+    assert.ok(sw.includes("'js/hist-shift.js?v=20261215-zoom-freeze-fix'"), 'sw precaches hist-shift');
     assert.ok(sw.includes("'css/hist-shift.css?v=20261212-hist-shift-zoom'"), 'sw precaches zoom-transition styles');
-    assert.ok(sw.includes("const CACHE_NAME = 'detectlab-v419-hist-shift-tiles'"),
-        'the PWA shell cache is bumped for the zoom-transition fix');
+    const cacheMatch = sw.match(/const CACHE_NAME = 'detectlab-v(\d+)-/);
+    assert.ok(cacheMatch && Number(cacheMatch[1]) >= 420,
+        'the PWA shell cache is bumped to v420+ for the zoom-freeze fix');
     assert.ok(css.includes('.hist-shift-panel'), 'panel styles present');
     assert.ok(css.includes('.leaflet-zoom-anim .hist-shift-zooming') &&
         css.includes('transform 0.25s cubic-bezier(0, 0, 0.25, 1)'),

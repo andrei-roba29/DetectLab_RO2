@@ -4,7 +4,9 @@
     const map = root._dlMap, L = root.L;
     if (!map || !L) return;
     let session = null, overlay = null, generation = 0, selecting = false, marker = null, pendingClick = null;
-    const tilePixels = new Map(), canvases = new Map();
+    const tilePixels = new Map(), canvases = new Map(), parentPaintCache = new Map();
+    const MAX_PARENT_PAINT_CACHE = 24;
+    let parentPaintVersion = 0;
     const blurCache = new WeakMap();
     const MAX_TILES = root.innerWidth && root.innerWidth < 700 ? 48 : 96;
     const DEFAULT_CONTROLS = {exposure:0, highlights:0, shadows:0, contrast:0, brightness:0, sharpness:0, opacity:100};
@@ -232,6 +234,7 @@
         clearMask(); maskVisible=null;
         if (overlay) map.removeLayer(overlay);
         overlay=null; session=null; tilePixels.clear(); canvases.clear();
+        parentPaintCache.clear(); parentPaintVersion++;
         if (marker) { map.removeLayer(marker); marker=null; }
         root.dispatchEvent(new CustomEvent('dl:photo-filter', {detail:{status:'Image effect off',session:null}}));
     }
@@ -269,57 +272,76 @@
         return out;
     }
     const clamp=v=>Math.max(0,Math.min(255,v));
-    function effect(lum, near, far, dx, dy, method) {
-        const relief=lum-near, broad=near-far, edge=Math.hypot(dx,dy);
+    function effectInto(out, lum, near, far, dx, dy, method) {
+        const relief=lum-near, broad=near-far, edge=Math.sqrt(dx*dx+dy*dy);
         switch(method) {
-        case 'hillshade': return [lum+dx*.75-dy*.7];
-        case 'multi-hillshade': return [lum+edge*.6];
-        case 'slope': return [edge*2+50];
-        case 'slrm': return [128+relief*2];
-        case 'msrm': return [128+relief*1.5+broad];
-        case 'mstp': return [128+relief*2,128+broad*2,128-relief-broad];
-        case 'svf': return [lum-edge*.7];
-        case 'asvf': return [lum+dx*.5-dy*.3-edge*.35];
-        case 'openness': return [128+(near-lum)*2];
-        case 'local-dominance': return [128+Math.max(0,relief)*2];
-        case 'sky-illumination': return [lum+edge*.25+dx*.25-dy*.25];
-        case 'vat': return [lum+relief,lum-edge*.35,lum+dx*.3];
-        case 'combined-vat': return [lum+relief*1.5,lum+broad-edge*.3,lum-edge*.6];
-        case 'prismatic-openness': return [128+relief*1.7,128+broad*2,128-relief*1.5];
-        case 'crim': return [lum+dx,lum+relief*1.5,lum+broad*1.5];
-        case 'e2mstp': return [128+relief*2.5,128+broad*1.5,128-relief*1.5];
-        case 'e3mstp': return [128+broad*2,128+relief*2.5,128-broad*2-relief];
-        default: return [lum];
+        case 'hillshade': out[0]=lum+dx*.75-dy*.7; return 1;
+        case 'multi-hillshade': out[0]=lum+edge*.6; return 1;
+        case 'slope': out[0]=edge*2+50; return 1;
+        case 'slrm': out[0]=128+relief*2; return 1;
+        case 'msrm': out[0]=128+relief*1.5+broad; return 1;
+        case 'mstp': out[0]=128+relief*2; out[1]=128+broad*2; out[2]=128-relief-broad; return 3;
+        case 'svf': out[0]=lum-edge*.7; return 1;
+        case 'asvf': out[0]=lum+dx*.5-dy*.3-edge*.35; return 1;
+        case 'openness': out[0]=128+(near-lum)*2; return 1;
+        case 'local-dominance': out[0]=128+Math.max(0,relief)*2; return 1;
+        case 'sky-illumination': out[0]=lum+edge*.25+dx*.25-dy*.25; return 1;
+        case 'vat': out[0]=lum+relief; out[1]=lum-edge*.35; out[2]=lum+dx*.3; return 3;
+        case 'combined-vat': out[0]=lum+relief*1.5; out[1]=lum+broad-edge*.3; out[2]=lum-edge*.6; return 3;
+        case 'prismatic-openness': out[0]=128+relief*1.7; out[1]=128+broad*2; out[2]=128-relief*1.5; return 3;
+        case 'crim': out[0]=lum+dx; out[1]=lum+relief*1.5; out[2]=lum+broad*1.5; return 3;
+        case 'e2mstp': out[0]=128+relief*2.5; out[1]=128+broad*1.5; out[2]=128-relief*1.5; return 3;
+        case 'e3mstp': out[0]=128+broad*2; out[1]=128+relief*2.5; out[2]=128-broad*2-relief; return 3;
+        default: out[0]=lum; return 1;
         }
     }
+    function effect(lum, near, far, dx, dy, method) {
+        const out=[0,0,0];
+        return out.slice(0, effectInto(out, lum, near, far, dx, dy, method));
+    }
+    const rgbScratch=[0,0,0];
     function paint(canvas, original, coords) {
         if (!session) return;
         const image=new ImageData(256,256), src=original.data, dst=image.data;
         let blur=blurCache.get(original);
         if (!blur) { blur={near:blurs(original,3),far:blurs(original,12)}; blurCache.set(original,blur); }
-        const {near,far}=blur, z=coords.z;
+        const {near,far}=blur, z=coords.z, method=session.method;
         const center=map.project(session.center,z);
         const metresPerPixel=40075016.68557849*Math.cos(session.center.lat*Math.PI/180)/(256*2**z);
         const rad=1000/metresPerPixel, rad2=rad*rad;
-        const c=controls, opacity=c.opacity/100;
-        for(let y=0;y<256;y++) for(let x=0;x<256;x++) {
-            const i=y*256+x,p=4*i;
-            if (src[p+3]===0 || (coords.x*256+x-center.x)**2+(coords.y*256+y-center.y)**2>rad2) continue;
-            const lum=.2126*src[p]+.7152*src[p+1]+.0722*src[p+2];
-            const dx=(x<255?near[i+1]:near[i])-(x>0?near[i-1]:near[i]);
-            const dy=(y<255?near[i+256]:near[i])-(y>0?near[i-256]:near[i]);
-            const channels=effect(lum,near[i],far[i],dx,dy,session.method);
-            for(let k=0;k<3;k++) {
-                let v=channels[k] ?? channels[0];
-                // Photo controls act on image intensity, never metres/elevation.
-                v=128+(v-128)*(1+c.contrast/100);
-                v*=2**(c.exposure/100);
-                v+=c.brightness*1.3;
-                v+=v>128 ? (255-v)*c.highlights/100 : v*c.shadows/100;
-                v+=(lum-near[i])*c.sharpness/80;
-                dst[p+k]=clamp(v);
+        const baseX=coords.x*256-center.x, baseY=coords.y*256-center.y;
+        const c=controls;
+        const contrastMul=1+c.contrast/100;
+        const expMul=2**(c.exposure/100);
+        const brightAdd=c.brightness*1.3;
+        const hiMul=c.highlights/100;
+        const shMul=c.shadows/100;
+        const sharpMul=c.sharpness/80;
+        const alphaMul=(c.opacity/100)*(session.entry.layer.options?.opacity ?? 1);
+        for(let y=0;y<256;y++) {
+            const dyC=baseY+y, dyC2=dyC*dyC, row=y*256;
+            const upOff=y>0?-256:0, dnOff=y<255?256:0;
+            for(let x=0;x<256;x++) {
+                const i=row+x, p=4*i, a=src[p+3];
+                if (a===0) continue;
+                const dxC=baseX+x;
+                if (dxC*dxC+dyC2>rad2) continue;
+                const lum=.2126*src[p]+.7152*src[p+1]+.0722*src[p+2];
+                const nearI=near[i];
+                const dx=(x<255?near[i+1]:nearI)-(x>0?near[i-1]:nearI);
+                const dy=near[i+dnOff]-near[i+upOff];
+                const nCh=effectInto(rgbScratch,lum,nearI,far[i],dx,dy,method);
+                const sharp=(lum-nearI)*sharpMul;
+                for(let k=0;k<3;k++) {
+                    let v=nCh===1 ? rgbScratch[0] : rgbScratch[k];
+                    // Photo controls act on image intensity, never metres/elevation.
+                    v=(128+(v-128)*contrastMul)*expMul+brightAdd;
+                    v+=v>128 ? (255-v)*hiMul : v*shMul;
+                    v+=sharp;
+                    dst[p+k]=v<0?0:(v>255?255:v);
+                }
+                dst[p+3]=Math.round(a*alphaMul);
             }
-            dst[p+3]=Math.round(src[p+3]*opacity*(session.entry.layer.options?.opacity ?? 1));
         }
         canvas.getContext('2d').putImageData(image,0,0);
     }
@@ -329,14 +351,25 @@
      * shows a transparent hole over the (masked) original LiDAR while the
      * provider answers. */
     function composeParents(canvas, coords) {
+        if (!session) return false;
         const ctx=canvas.getContext('2d');
+        const layerOpacity=session.entry.layer.options?.opacity ?? 1;
         for (let step=1; step<=6 && coords.z-step>=0; step++) {
             const z=coords.z-step, scale=2**step;
             const parent={z,x:Math.floor(coords.x/scale),y:Math.floor(coords.y/scale)};
-            const pixels=tilePixels.get(keyOf(parent));
+            const parentKey=keyOf(parent);
+            const pixels=tilePixels.get(parentKey);
             if (!pixels) continue;
-            const part=document.createElement('canvas'); part.width=part.height=256;
-            paint(part,pixels,parent);
+            const cacheKey=parentKey+'|'+parentPaintVersion+'|'+layerOpacity;
+            let part=parentPaintCache.get(cacheKey);
+            if (!part) {
+                part=document.createElement('canvas'); part.width=part.height=256;
+                paint(part,pixels,parent);
+                if (parentPaintCache.size >= MAX_PARENT_PAINT_CACHE) {
+                    parentPaintCache.delete(parentPaintCache.keys().next().value);
+                }
+                parentPaintCache.set(cacheKey, part);
+            }
             const size=256/scale;
             ctx.drawImage(part,(coords.x-parent.x*scale)*size,(coords.y-parent.y*scale)*size,size,size);
             return true;
@@ -397,6 +430,7 @@
         if (!session) return;
         session.method=method;
         Object.assign(controls,values || {});
+        parentPaintCache.clear(); parentPaintVersion++;
         refresh(); announce('Photo effect: ' + method + ' (visual simulation only)');
     }
     async function prepare(key,center,method,values) {
