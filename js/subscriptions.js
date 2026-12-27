@@ -695,7 +695,9 @@
         'toggleHistPremiumMap',      // safe no-op if absent
         'toggleSatellite60sMap',     // standalone premium layer (CORONA 60's)
         'toggleTransylvania1859Map', // Harta Transilvaniei 1859 (ArcGIS tiles)
-        'toggleGalicia1855Map',      // Galiția și Lodomeria 1855 (ArcGIS tiles)
+        'toggleGalicia1855Map',      // Galiția și Lodomeria 1855 (PMTiles archive)
+        'toggleChartaPrincipatelorMap', // Charta Principatelor (PMTiles archive)
+        'toggleMiegMap',             // Harta Mieg – Bucovina (PMTiles archive)
         // UK Ordnance Survey / Bartholomew historical maps (MapTiler / NLS)
         'toggleUkOsLondon1893Map',   // Ordnance Survey 1893-1896 (London five-foot)
         'toggleUkOs1919Map',         // Ordnance Survey Historical Maps 1919-1947

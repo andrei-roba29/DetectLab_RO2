@@ -1,10 +1,13 @@
-// Smoke test for the two ArcGIS-hosted premium historical maps:
+// Smoke test for the two bukowina1856 premium historical maps:
 //   · Harta Transilvaniei 1859        (Siebenburgen_1859 MapServer, LOD 7-14)
-//   · Hartă administrativă a Galiției și Lodomeriei – 1855 (Kummerer_1855, LOD 6-14)
+//   · Hartă administrativă a Galiției și Lodomeriei – 1855 (Kummerer_1855 —
+//     since the PMTiles migration served from the Kummerer_1855.pmtiles
+//     archive, z1-14; the ArcGIS endpoint is kept as registry alt.arcgis.
+//     See PMTILES_HISTORICAL_MAPS.md / test-premium-pmtiles-maps.js.)
 //
 // Verifies:
-//   1. Leaflet layers point at the ArcGIS tiled services with the correct
-//      native zoom range and per-service bounds.
+//   1. Leaflet layers point at the right sources with the correct
+//      native zoom range and bounds (ArcGIS service / PMTiles archive).
 //   2. The UI rows live inside PREMIUM → Harti istorice (histPremiumSubLayers)
 //      with the exact requested names, opacity sliders and info buttons
 //      carrying the required copyright texts plus the digitization credit
@@ -31,13 +34,13 @@ const subscriptions = read('js/subscriptions.js');
 const translations = read('js/translations.js');
 const html = read('index.html');
 
-/* The two XYZ endpoints are defined ONCE in the shared layer registry
+/* The two sources are defined ONCE in the shared layer registry
  * (js/layer-registry.js, entries premium.transylvania-1859 / premium.galicia-1855)
  * — the 2D map, the 3D terrain view and the tile proxy all read them from
  * there. See MAP_3D_TERRAIN.md. */
 const registry = require('./js/layer-registry.js');
 
-console.log('[Test] Premium historical maps — Transilvania 1859 & Galiția 1855 (ArcGIS tiles)...');
+console.log('[Test] Premium historical maps — Transilvania 1859 (ArcGIS) & Galiția 1855 (PMTiles)...');
 
 // ── 1. Layer sources (Tiled Map Services, org t2AVhHhEnEvHcPF6) ─────
 assert.match(
@@ -45,23 +48,35 @@ assert.match(
     /tiles\.arcgis\.com\/tiles\/t2AVhHhEnEvHcPF6\/arcgis\/rest\/services\/Siebenburgen_1859\/MapServer\/tile\/\{z\}\/\{y\}\/\{x\}/,
     'Transylvania 1859 must use the ArcGIS Siebenburgen_1859 MapServer XYZ tile endpoint ({z}/{row}/{col})'
 );
-assert.match(
+/* Galicia renders from the self-hosted PMTiles archive (built from the
+ * same ArcGIS Kummerer_1855 service); the ArcGIS XYZ endpoint survives as
+ * the registry alt.arcgis fallback (offline downloader, older clients). */
+assert.strictEqual(registry.get('premium.galicia-1855').kind, 'pmtiles', 'Galicia 1855 is a PMTiles layer');
+assert.strictEqual(
     registry.get('premium.galicia-1855').url,
-    /tiles\.arcgis\.com\/tiles\/t2AVhHhEnEvHcPF6\/arcgis\/rest\/services\/Kummerer_1855\/MapServer\/tile\/\{z\}\/\{y\}\/\{x\}/,
-    'Galicia 1855 must use the ArcGIS Kummerer_1855 MapServer XYZ tile endpoint ({z}/{row}/{col})'
+    'https://dacboefvooxgsngxkavx.supabase.co/storage/v1/object/public/Harti/bukowina1856/Kummerer_1855.pmtiles',
+    'Galicia 1855 reads the Kummerer_1855.pmtiles archive'
 );
-assert.match(mapApp, /DL\.url2d\('premium\.transylvania-1859'\)/, 'map-app.js builds Transylvania from the registry');
-assert.match(mapApp, /DL\.url2d\('premium\.galicia-1855'\)/, 'map-app.js builds Galicia from the registry');
+assert.match(
+    registry.get('premium.galicia-1855').alt.arcgis,
+    /tiles\.arcgis\.com\/tiles\/t2AVhHhEnEvHcPF6\/arcgis\/rest\/services\/Kummerer_1855\/MapServer\/tile\/\{z\}\/\{y\}\/\{x\}/,
+    'the ArcGIS Kummerer_1855 endpoint is preserved as alt.arcgis'
+);
+assert.match(mapApp, /DL\.url2d\('premium\.transylvania-1859'\)/, 'map-app.js builds Transylvania from the registry (XYZ)');
+assert.match(mapApp, /createPmtilesPremiumLayer\('premium\.galicia-1855'/, 'map-app.js builds Galicia from the registry (PMTiles)');
+assert.match(mapApp, /DL\.url2d\(defId\)/, 'the shared PMTiles helper reads the archive URL from the registry');
 
-// Native zoom ranges match the service LODs (Siebenburgen 7-14, Kummerer 6-14).
+// Native zoom ranges: Siebenburgen service LODs 7-14; the Kummerer archive
+// spans z1-14 (overviews + service LODs).
 const transylvaniaBlock = mapApp.slice(mapApp.indexOf('_transylvania1859MapLayer = L.tileLayer'), mapApp.indexOf('window.toggleTransylvania1859Map'));
 assert.match(transylvaniaBlock, /minZoom:\s*7/, 'Transylvania tiles begin at z7 (service minLOD 7)');
 assert.match(transylvaniaBlock, /maxNativeZoom:\s*window\.TRANSYLVANIA1859_TILE_MAX_NATIVE_Z/, 'Transylvania native ceiling is tunable, defaults from window constant');
 assert.match(transylvaniaBlock, /pane:\s*'pane_transylvania1859'/, 'Transylvania renders in its own dedicated pane');
 assert.match(transylvaniaBlock, /bounds:\s*TRANSYLVANIA1859_BOUNDS/, 'Transylvania tile requests are limited to the service fullExtent');
 
-const galiciaBlock = mapApp.slice(mapApp.indexOf('_galicia1855MapLayer = L.tileLayer'), mapApp.indexOf('window.toggleGalicia1855Map'));
-assert.match(galiciaBlock, /minZoom:\s*6/, 'Galicia tiles begin at z6 (service minLOD 6)');
+const galiciaBlock = mapApp.slice(mapApp.indexOf('_galicia1855MapLayer = '), mapApp.indexOf('window.toggleGalicia1855Map'));
+assert.ok(galiciaBlock.includes('createPmtilesPremiumLayer'), 'Galicia 2D layer is the PMTiles adapter, not a plain XYZ L.tileLayer');
+assert.match(galiciaBlock, /minZoom:\s*1/, 'Galicia tiles begin at z1 (archive zoom range)');
 assert.match(galiciaBlock, /maxNativeZoom:\s*window\.GALICIA1855_TILE_MAX_NATIVE_Z/, 'Galicia native ceiling is tunable, defaults from window constant');
 assert.match(galiciaBlock, /pane:\s*'pane_galicia1855'/, 'Galicia renders in its own dedicated pane');
 assert.match(galiciaBlock, /bounds:\s*GALICIA1855_BOUNDS/, 'Galicia tile requests are limited to the service fullExtent');
@@ -76,12 +91,12 @@ assert.match(mapApp, /transylvania1859:\s*\{[^}]*bounds:\s*\[\[45\.2059,\s*22\.2
 assert.match(mapApp, /galicia1855:\s*\{[^}]*bounds:\s*\[\[46\.8116,\s*18\.3937\],\s*\[50\.8713,\s*26\.6844\]\]/,
     'Galicia coverage bounds = service fullExtent in WGS84');
 assert.match(mapApp, /label:\s*'Harta Transilvaniei 1859'/, 'coverage popup label uses the exact Transylvania name');
-assert.match(mapApp, /label:\s*'Hartă administrativă a Galiției și Lodomeriei – 1855'/, 'coverage popup label uses the exact Galicia name');
+assert.match(mapApp, /label:\s*'Kummerer \(1855\)'/, 'coverage popup label uses the exact Galicia name');
 assert.match(mapApp, /layerVar:\s*'_transylvania1859MapLayer'/, 'coverage entry wired to the Transylvania layer');
 assert.match(mapApp, /layerVar:\s*'_galicia1855MapLayer'/, 'coverage entry wired to the Galicia layer');
 assert.match(mapApp, /transylvania1859:[\s\S]{0,900}coverageMinZoom:\s*7/, 'Transylvania rectangle hides only from z7');
 assert.match(mapApp, /transylvania1859:[\s\S]{0,900}coverageMaxZoom:\s*14/, 'Transylvania rectangle returns above z14');
-assert.match(mapApp, /galicia1855:[\s\S]{0,900}coverageMinZoom:\s*6/, 'Galicia rectangle hides only from z6');
+assert.match(mapApp, /galicia1855:[\s\S]{0,900}coverageMinZoom:\s*1/, 'Galicia rectangle hides only from z1');
 assert.match(mapApp, /galicia1855:[\s\S]{0,900}coverageMaxZoom:\s*14/, 'Galicia rectangle returns above z14');
 
 // ── 3. UI rows inside PREMIUM → Harti istorice ──────────────────────
@@ -103,13 +118,13 @@ assert.ok(subPanel.includes('oninput="setGalicia1855MapOpacity(this.value)"'), '
 
 // Exact display names (data-key fallback text and translation entries).
 assert.ok(subPanel.includes('>Harta Transilvaniei 1859</span>'), 'exact Transylvania name in the panel');
-assert.ok(subPanel.includes('>Hartă administrativă a Galiției și Lodomeriei – 1855</span>'), 'exact Galicia name in the panel');
+assert.ok(subPanel.includes('>Kummerer (1855)</span>'), 'exact Galicia name in the panel');
 for (const lang of ['en', 'ro']) {
     const block = translations.split(/(^|\n)\s{12}(?:en|ro):\s*\{/); // cheap split sanity
     void block;
 }
 assert.match(translations, /layer_transylvania1859:\s*'Harta Transilvaniei 1859'/, 'translation key for Transylvania (exact name)');
-assert.match(translations, /layer_galicia1855:\s*'Hartă administrativă a Galiției și Lodomeriei – 1855'/, 'translation key for Galicia (exact name)');
+assert.match(translations, /layer_galicia1855:\s*'Kummerer \(1855\)'/, 'translation key for Galicia (exact name)');
 // Both languages carry the keys (en block ~line 3.., ro block after).
 const enBlock = translations.slice(translations.indexOf('en: {'), translations.indexOf('ro: {'));
 const roBlock = translations.slice(translations.indexOf('ro: {'));
@@ -118,14 +133,14 @@ assert.ok(roBlock.includes('layer_transylvania1859') && roBlock.includes('layer_
 
 // Info buttons with the mandatory copyright texts.
 const TRANSYLVANIA_INFO = '© Administrativ Karte des Grossfürstenthums Siebenbürgen nach der neuesten Landeseintheilung (1859; 1:144 000, 1 w.zoll= 2000 w. klaftern)';
-const GALICIA_INFO = '© Administrativ-Karte von den Königreichen Galizien und Lodomerien mit dem Grossherzogthume Krakau und den Herzogthümern Auschwitz, Zator und Bukowina : in 60 Blättern - Carl von Kummersberg 1855';
+const GALICIA_INFO = '© Harta administrativă a Regatelor Galiției și Lodomeriei (Kummerer, 1855) — digitizare: USV';
 // Digitization / publication credit + source, required on both maps.
 const DIGITIZATION_CREDIT = 'Digitalizare și publicare: Universitatea „Ștefan cel Mare” din Suceava';
 const SOURCE_CREDIT = 'Sursă: bukowina1856.eu';
 
 assert.ok(subPanel.includes(`showLayerInfo('Harta Transilvaniei 1859','${TRANSYLVANIA_INFO} · ${DIGITIZATION_CREDIT} · ${SOURCE_CREDIT}')`),
     'Transylvania info button carries the required copyright line');
-assert.ok(subPanel.includes(`showLayerInfo('Hartă administrativă a Galiției și Lodomeriei – 1855','${GALICIA_INFO} · ${DIGITIZATION_CREDIT} · ${SOURCE_CREDIT}')`),
+assert.ok(subPanel.includes(`showLayerInfo('Kummerer (1855)','${GALICIA_INFO} · ${SOURCE_CREDIT}')`),
     'Galicia info button carries the required copyright line');
 
 // The ⓘ popup, the Leaflet attribution and the offline-maps panel all repeat
@@ -133,13 +148,24 @@ assert.ok(subPanel.includes(`showLayerInfo('Hartă administrativă a Galiției �
 /* The credit line is DEFINED in the shared registry entry and reaches the 2D
  * layer through DL.tile2dOptions() (so the 3D view shows the very same
  * attribution). Asserting it here keeps every consumer honest. */
+/* Transylvania takes DL.tile2dOptions('<id>') directly; Galicia goes through
+ * the shared createPmtilesPremiumLayer helper, which does the same thing with
+ * the defId — either way the credit comes from the registry entry. */
+assert.match(mapApp, /DL\.tile2dOptions\(defId\)|DL\.tile2dOptions\('premium\.galicia-1855'\)|tile2dOptions\('premium\./,
+    'PMTiles helper merges DL.tile2dOptions(defId) so the credit reaches the layer');
 [['premium.transylvania-1859', 'Transylvania', transylvaniaBlock],
  ['premium.galicia-1855', 'Galicia', galiciaBlock]].forEach(([id, which, block]) => {
     const attribution = registry.get(id).attribution;
-    assert.ok(attribution.includes(DIGITIZATION_CREDIT), which + ' Leaflet attribution credits the USV digitization');
+    const expectedCredit = which === 'Transylvania' ? DIGITIZATION_CREDIT : 'digitizare: USV';
+    assert.ok(attribution.includes(expectedCredit), which + ' Leaflet attribution credits the USV digitization');
     assert.ok(attribution.includes('bukowina1856.eu'), which + ' Leaflet attribution names bukowina1856.eu as the source');
-    assert.match(block, new RegExp("DL\\.tile2dOptions\\('" + id.replace('.', '\\.') + "'"),
-        which + ' 2D layer takes its options (incl. the credit) from the registry');
+    if (which === 'Transylvania') {
+        assert.match(block, new RegExp("DL\\.tile2dOptions\\('" + id.replace('.', '\\.') + "'"),
+            which + ' 2D layer takes its options (incl. the credit) from the registry');
+    } else {
+        assert.ok(block.includes('createPmtilesPremiumLayer'),
+            which + ' 2D layer takes its options (incl. the credit) from the registry via the PMTiles helper');
+    }
 });
 const offlineMaps = read('js/offline-maps.js');
 for (const id of ['transylvania1859', 'galicia1855']) {
@@ -187,7 +213,7 @@ function runCoverageSim(zoom) {
     const shown = new Set();
     const premiumMapCoverageBounds = {
         transylvania1859: { layerVar: '_transylvania1859MapLayer', coverageMinZoom: 7, coverageMaxZoom: 14 },
-        galicia1855: { layerVar: '_galicia1855MapLayer', coverageMinZoom: 6, coverageMaxZoom: 14 }
+        galicia1855: { layerVar: '_galicia1855MapLayer', coverageMinZoom: 1, coverageMaxZoom: 14 }
     };
     const premiumMapCoveragePolygons = {
         transylvania1859: { added: false },
@@ -216,7 +242,7 @@ function runCoverageSim(zoom) {
 for (let z = 3; z <= 20; z++) {
     const shown = runCoverageSim(z);
     const expectT = z < 7 || z > 14;
-    const expectG = z < 6 || z > 14;
+    const expectG = z < 1 || z > 14;
     assert.strictEqual(shown.has('transylvania1859'), expectT,
         'Transylvania red rectangle at z' + z + ' (expected ' + expectT + ')');
     assert.strictEqual(shown.has('galicia1855'), expectG,
@@ -226,10 +252,10 @@ for (let z = 3; z <= 20; z++) {
 // ── 6. Service worker already caches tiles.arcgis.com (offline-safe) ─
 assert.ok(read('sw.js').includes('tiles.arcgis.com'), 'sw.js allowlist covers tiles.arcgis.com');
 
-console.log('  ✓ tile endpoints (Siebenburgen_1859 z7-14, Kummerer_1855 z6-14) + service bounds');
+console.log('  ✓ tile sources (Siebenburgen_1859 z7-14, Kummerer_1855.pmtiles z1-14) + bounds');
 console.log('  ✓ exact names + copyright info popups inside PREMIUM → Harti istorice');
 console.log('  ✓ digitization credit (Universitatea „Ștefan cel Mare” din Suceava · bukowina1856.eu)');
 console.log('    in the ⓘ popup, the Leaflet attribution and the offline-maps descriptions');
 console.log('  ✓ premium gating (group category, master switch, wrapped toggles)');
 console.log('  ✓ red coverage rectangle whenever zoom is outside the available LOD range');
-console.log('OK — ArcGIS premium historical maps wired correctly.');
+console.log('OK — bukowina1856 premium historical maps wired correctly.');

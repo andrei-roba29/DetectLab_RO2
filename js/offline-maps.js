@@ -245,12 +245,18 @@
             bounds: boundsArray(46.0, 22.0, 49.1, 27.2),
             description: { ro: 'Hartă istorică regională', en: 'Regional historical map' }, onlineKey: '_bucovinaMapLayer'
         },
+        /* Offline copy: the online layer now reads the PMTiles archive
+         * (premium.austro-hungarian in js/layer-registry.js, whose alt.r2 is
+         * this same pyramid) — a Range-sliced archive cannot be downloaded
+         * tile by tile, so the offline panel keeps fetching the XYZ pyramid
+         * it always used. The downloaded area is therefore the older,
+         * smaller Galicia–Bukovina footprint. See PMTILES_HISTORICAL_MAPS.md. */
         {
-            id: 'austrohu', label: { ro: 'Harta Austro-Ungară', en: 'Austro-Hungarian Map' }, category: 'premium', requiresPremium: true,
+            id: 'austrohu', label: { ro: 'Austro-Ungaria sec. XIX', en: 'Austro-Hungarian Monarchy (19th century)' }, category: 'premium', requiresPremium: true,
             url: 'https://pub-638f9319d3994d9ba6b7c4ce178867fd.r2.dev/Galitzien_and_Bukovina-1861-1864/1869-1912/{z}/{x}/{y}.jpg',
             minZoom: 8, maxNativeZoom: 13, tms: false,
             bounds: boundsArray(43.5, 19.5, 48.5, 30.5),
-            description: { ro: 'Hartă istorică Austro-Ungaria', en: 'Austro-Hungarian historical map' }, onlineKey: '_austrohuMapLayer'
+            description: { ro: 'österreichisch-ungarischen Monarchie (1:75 000) · Library of Congress', en: 'Austro-Hungarian Monarchy (1:75,000) · Library of Congress' }, onlineKey: '_austrohuMapLayer'
         },
         {
             id: 'moldova1868', label: { ro: 'Moldova 1868', en: 'Moldova 1868' }, category: 'premium', requiresPremium: true,
@@ -280,12 +286,16 @@
             bounds: boundsArray(45.2059, 22.2319, 47.7300, 26.7037),
             description: { ro: 'Hartă administrativă istorică · Digitalizare și publicare: Universitatea „Ștefan cel Mare” din Suceava · Sursă: bukowina1856.eu', en: 'Historical administrative map · Digitized and published by “Ștefan cel Mare” University of Suceava · Source: bukowina1856.eu' }, onlineKey: '_transylvania1859MapLayer'
         },
+        /* Offline copy: the online layer now reads the PMTiles archive built
+         * from this same ArcGIS service (premium.galicia-1855, alt.arcgis);
+         * the offline downloader keeps fetching whole XYZ tiles from the
+         * service. See PMTILES_HISTORICAL_MAPS.md. */
         {
-            id: 'galicia1855', label: { ro: 'Galiția și Lodomeria 1855', en: 'Galicia and Lodomeria 1855' }, category: 'premium', requiresPremium: true,
+            id: 'galicia1855', label: { ro: 'Kummerer (1855)', en: 'Kummerer (1855)' }, category: 'premium', requiresPremium: true,
             url: 'https://tiles.arcgis.com/tiles/t2AVhHhEnEvHcPF6/arcgis/rest/services/Kummerer_1855/MapServer/tile/{z}/{y}/{x}',
             minZoom: 6, maxNativeZoom: 14, tms: false,
             bounds: boundsArray(46.8116, 18.3937, 50.8713, 26.6844),
-            description: { ro: 'Hartă administrativă istorică regională · Digitalizare și publicare: Universitatea „Ștefan cel Mare” din Suceava · Sursă: bukowina1856.eu', en: 'Regional historical administrative map · Digitized and published by “Ștefan cel Mare” University of Suceava · Source: bukowina1856.eu' }, onlineKey: '_galicia1855MapLayer'
+            description: { ro: 'Harta administrativă a Regatelor Galiției și Lodomeriei (Kummerer, 1855) — digitizare: USV · Universitatea „Ștefan cel Mare” din Suceava · Sursă: bukowina1856.eu', en: 'Administrative Map of the Kingdoms of Galicia and Lodomeria (Kummerer, 1855) — digitization: USV · “Ștefan cel Mare” University of Suceava · Source: bukowina1856.eu' }, onlineKey: '_galicia1855MapLayer'
         },
         /* United Kingdom · Ordnance Survey / Bartholomew historical pyramids
            (MapTiler, National Library of Scotland collection). The shared

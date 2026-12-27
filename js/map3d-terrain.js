@@ -1709,6 +1709,29 @@
                     .then(function (bytes) { return { data: bytes }; });
             });
         });
+
+        /* PMTiles archives (the PMTiles-hosted premium historical sheets):
+         * MapLibre asks for `pmtiles://<archive>/{z}/{x}/{y}` and the vendored
+         * protomaps/pmtiles Protocol reads the tile out of the single-file
+         * archive with HTTP Range requests. Archive instances the 2D Leaflet
+         * layer already opened (js/pmtiles-layer.js) are handed over, so the
+         * header/directory cache — one header fetch per archive — is shared
+         * between the two views. The registry turns a `kind: 'pmtiles'`
+         * definition into exactly this template (js/layer-registry.js
+         * directTemplate) and never proxies it. */
+        var pmtilesLib = root.pmtiles;
+        if (pmtilesLib && typeof pmtilesLib.Protocol === 'function' &&
+            typeof maplibre.addProtocol === 'function') {
+            try {
+                var pmtilesProtocol = new pmtilesLib.Protocol();
+                var shared = root.DetectLabPMTiles && typeof root.DetectLabPMTiles.sources === 'function'
+                    ? root.DetectLabPMTiles.sources() : [];
+                (shared || []).forEach(function (source) {
+                    if (source && typeof pmtilesProtocol.add === 'function') pmtilesProtocol.add(source);
+                });
+                maplibre.addProtocol('pmtiles', pmtilesProtocol.tile);
+            } catch (e) { /* no pmtiles:// in 3D; the dl2d canvas route still drapes the 2D layer */ }
+        }
     }
 
     /* ═══════════════════════════════════════════════════════════════════════

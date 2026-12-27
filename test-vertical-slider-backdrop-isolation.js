@@ -281,13 +281,15 @@ function ruleBody(selector) {
 /* ── 5. PWA cache-busting & precache wiring ─────────────────────────────── */
 {
     for (const asset of ['css/styles.css', 'js/vertical-opacity-control.js']) {
-        const url = asset + '?v=' + TAG;
+        /* The stylesheet keeps this release's tag; the control script was
+         * retagged by the PMTiles release (slider map gained two layers). */
+        const url = asset + '?v=' + (asset === 'js/vertical-opacity-control.js' ? '20261227-pmtiles-names' : TAG);
         assert(html.includes(url), 'index.html loads ' + url);
         assert(sw.includes("'" + url + "'"), 'sw.js precaches ' + url);
     }
-    assert(sw.includes("const CACHE_NAME = 'detectlab-v421-vertical-slider-paint'"),
-        'sw.js CACHE_NAME bumped to v421-vertical-slider-paint');
-    console.log('  ✓ cache wiring (?v=' + TAG + ', detectlab-v421-vertical-slider-paint)');
+    assert(sw.includes("const CACHE_NAME = 'detectlab-v423-pmtiles-names'"),
+        'sw.js CACHE_NAME bumped to v422-pmtiles-historical-maps');
+    console.log('  ✓ cache wiring (?v=' + TAG + ', detectlab-v423-pmtiles-names)');
 }
 
 console.log('✅ test-vertical-slider-backdrop-isolation.js passed.');

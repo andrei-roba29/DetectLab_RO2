@@ -190,12 +190,14 @@ function premiumRows(h) {
 test('desktop: Banat keeps covered leaves and hides Bucovina and unrelated areas', () => {
     const h = setup({ local: new MapMock(BANAT) });
     // WWII, Mitteleuropa and Reymann also cover Banat. Excluding them would break intersects semantics.
+    // The Austro-Hungarian PMTiles archive spans the whole monarchy, so it
+    // covers Banat too (its row used to be Galicia–Bukovina only).
     // Valahia does NOT: it is the historical Wallachia (the south of today's
     // Romania, Danube → Carpathians), so a Banat viewport west of Oltenia must
     // not list it.
     assert.equal(h.row('otherMapsRow').parentElement.id, 'histSubLayers');
     assert.equal(highlighted(h, 'otherMapsRow'), true, 'free Other maps is available');
-    assert.deepEqual(premiumRows(h), ['banatRow', 'mitteleuropaRow', 'reymannRow', 'ww2Row']);
+    assert.deepEqual(premiumRows(h), ['austrohuRow', 'banatRow', 'mitteleuropaRow', 'reymannRow', 'ww2Row']);
     assert.equal(highlighted(h, 'walachiaRow'), false);
     assert.equal(highlighted(h, 'bucovinaRow'), false);
     assert.equal(highlighted(h, 'satellite60sRow'), true);
@@ -209,10 +211,13 @@ test('PWA: _dlMap takes precedence over a stale local map and window.map', () =>
     const legacy = new MapMock(ALL);
     const h = setup({ exposed: active, local, legacy, pwa: true });
     // Galicia 1855, Chrzanowski, KDR Großblatt, Mitteleuropa, Reymann, WIG 100k also span the Bucovina viewport.
+    // So do the three other PMTiles archives: the Austro-Hungarian mosaic
+    // (whole monarchy), Charta Principatelor (Principalities incl. Moldavia)
+    // and the Mieg Bukovina sheet itself.
     // The UK-only maps are hidden (no GB/IE intersection); Valahia is the
     // southern half of the country and has no business in a northern viewport.
     assert.equal(highlighted(h, 'otherMapsRow'), true);
-    assert.deepEqual(premiumRows(h), ['bucovinaRow', 'chrzanowskiRow', 'galicia1855Row', 'kdrGbRow', 'mitteleuropaRow', 'reymannRow', 'wig100kRow', 'ww2Row']);
+    assert.deepEqual(premiumRows(h), ['austrohuRow', 'bucovinaRow', 'chartaPrincipatelorRow', 'chrzanowskiRow', 'galicia1855Row', 'kdrGbRow', 'miegRow', 'mitteleuropaRow', 'reymannRow', 'wig100kRow', 'ww2Row']);
     assert.equal(highlighted(h, 'walachiaRow'), false);
     assert.equal(active.reads, 1);
     assert.equal(local.reads + legacy.reads, 0);
@@ -379,7 +384,7 @@ test('all real historical, LIDAR and Roman rows resolve in the shared PWA panel'
             }
             return false;
         }));
-    assert.equal(leafRows.length, 72, '4 historical + 11 LIDAR + 30 Roman + 27 premium rows');
+    assert.equal(leafRows.length, 74, '4 historical + 11 LIDAR + 30 Roman + 29 premium rows');
     // The eastern Mediterranean political layers remain in the Roman panel.
     ['roman_shade_herod', 'roman_shade_hasmonean'].forEach(id => {
         assert(h.row(id), '#' + id + ' is present in the Roman sublayer UI');
