@@ -283,13 +283,13 @@ function ruleBody(selector) {
     for (const asset of ['css/styles.css', 'js/vertical-opacity-control.js']) {
         /* The stylesheet keeps this release's tag; the control script was
          * retagged by the PMTiles release (slider map gained two layers). */
-        const url = asset + '?v=' + (asset === 'js/vertical-opacity-control.js' ? '20261227-pmtiles-hist' : TAG);
+        const url = asset + '?v=' + (asset === 'js/vertical-opacity-control.js' ? '20261227-pmtiles-names' : TAG);
         assert(html.includes(url), 'index.html loads ' + url);
         assert(sw.includes("'" + url + "'"), 'sw.js precaches ' + url);
     }
-    assert(sw.includes("const CACHE_NAME = 'detectlab-v422-pmtiles-historical-maps'"),
+    assert(sw.includes("const CACHE_NAME = 'detectlab-v423-pmtiles-names'"),
         'sw.js CACHE_NAME bumped to v422-pmtiles-historical-maps');
-    console.log('  ✓ cache wiring (?v=' + TAG + ', detectlab-v422-pmtiles-historical-maps)');
+    console.log('  ✓ cache wiring (?v=' + TAG + ', detectlab-v423-pmtiles-names)');
 }
 
 console.log('✅ test-vertical-slider-backdrop-isolation.js passed.');

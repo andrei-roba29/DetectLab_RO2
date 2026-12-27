@@ -145,7 +145,7 @@ assert(!sw.includes('js/ios-fallback-keyboard.js'), 'fallback keyboard is not pr
 assert(!html.includes('dlIosKeyboard') && !html.includes('--dl-ios-keys-height'));
 for (const file of ['friends', 'library-of-babel', 'subscriptions']) {
     /* subscriptions.js was retagged by the later PMTiles release. */
-    const url = `js/${file}.js?v=${file === 'subscriptions' ? '20261227-pmtiles-hist' : '20261101-ios-flow-keyboard'}`;
+    const url = `js/${file}.js?v=${file === 'subscriptions' ? '20261227-pmtiles-names' : '20261101-ios-flow-keyboard'}`;
     assert(html.includes(url) && sw.includes(url), `${url} must be loaded and precached`);
 }
 const helperUrl = 'js/ios-input-focus.js?v=20261102-ios-viewport-settle';

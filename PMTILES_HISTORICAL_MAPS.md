@@ -5,7 +5,7 @@
 creation blocks), `js/map3d-terrain.js` (`pmtiles://` protocol),
 `js/layer-panel-rows.js` (preview branch), `js/subscriptions.js`,
 `js/vertical-opacity-control.js`, `js/translations.js`, `index.html`, `sw.js`
-(cache `detectlab-v422-pmtiles-historical-maps`). Regression suites:
+(cache `detectlab-v423-pmtiles-names`). Regression suites:
 `node test-premium-pmtiles-maps.js`, `node test-premium-historical-arcgis-maps.js`,
 `node test-layer-panel-rows.js`, `node test-layer-visibility.js`,
 `node test-historical-eu-maps.js`, `node test-hist-premium-pwa-accordion.js`.*
@@ -20,10 +20,10 @@ They stay behind the existing premium historical gating (parent toggle
 
 | Registry id | Archive | Format | Zooms | Tiles | Header bounds (W,S,E,N) | Attribution |
 |---|---|---|---|---|---|---|
-| `premium.austro-hungarian` | `austro_hungarian_maps_geo.pmtiles` | JPEG | 0–14 | 516 671 | 10.3271484, 40.2459915, 28.0151367, 53.0015623 | Library of Congress, Geography and Map Division |
-| `premium.galicia-1855` | `bukowina1856/Kummerer_1855.pmtiles` | JPEG | 1–14 | 73 654 | 18.3936692, 46.8116094, 26.6844006, 50.8712902 | USV Suceava / bukowina1856.eu |
-| `premium.charta-principatelor` | `bukowina1856/Charta_Principatelor.pmtiles` | JPEG | 1–11 | 3 411 | 21.4526541, 42.9138677, 30.9714402, 48.9559323 | USV Suceava / bukowina1856.eu |
-| `premium.mieg` | `bukowina1856/Mieg.pmtiles` | PNG | 1–15 | 33 737 | 24.3843057, 47.1331195, 26.7342476, 48.8003722 | USV Suceava / bukowina1856.eu |
+| `premium.austro-hungarian` | `austro_hungarian_maps_geo.pmtiles` | JPEG | 0–14 | 516 671 | 10.3271484, 40.2459915, 28.0151367, 53.0015623 | österreichisch-ungarischen Monarchie (1:75 000) · Library of Congress, Geography and Map Division |
+| `premium.galicia-1855` | `bukowina1856/Kummerer_1855.pmtiles` | JPEG | 1–14 | 73 654 | 18.3936692, 46.8116094, 26.6844006, 50.8712902 | Harta administrativă a Regatelor Galiției și Lodomeriei (Kummerer, 1855) — digitizare: USV |
+| `premium.charta-principatelor` | `bukowina1856/Charta_Principatelor.pmtiles` | JPEG | 1–11 | 3 411 | 21.4526541, 42.9138677, 30.9714402, 48.9559323 | Charta Principatelor Unite ale României (1864) — digitizare: USV |
+| `premium.mieg` | `bukowina1856/Mieg.pmtiles` | PNG | 1–15 | 33 737 | 24.3843057, 47.1331195, 26.7342476, 48.8003722 | Harta Districtului Bucovina (Mieg, 1778, 1:28 800) — digitizare: USV |
 
 Archive facts were read from each file's own 127-byte PMTiles header
 (spec v3, internal compression gzip, tile compression none, clustered):
@@ -135,7 +135,7 @@ mieg (47.973, 25.559).
   render and the red coverage rectangle hides from z1. Id, toggle, and
   USV/bukowina1856.eu attribution are unchanged.
 
-All eight touched scripts are retagged `?v=20261227-pmtiles-hist` in both
+All eight touched scripts are retagged `?v=20261227-pmtiles-names` in both
 `index.html` and the `sw.js` pre-cache, so an installed PWA can never pair a
 stale cached `layer-registry.js`/`map-app.js` with the new code (the new
 map-app reads the archive URL from the registry; an old registry would hand

@@ -13261,7 +13261,7 @@
                     // georeferenced mosaic, whole monarchy): the red
                     // rectangle replaces the tiles outside z0–14.
                     bounds: [[40.2459915, 10.3271484], [53.0015623, 28.0151367]],
-                    label: 'Austro-Hungarian Map',
+                    label: 'Austro-Ungaria sec. XIX',
                     layerVar: '_austrohuMapLayer',
                     coverageMinZoom: 0,
                     coverageMaxZoom: 14
@@ -13355,7 +13355,7 @@
                 },
 
                 galicia1855: {
-                    // Hartă administrativă a Galiției și Lodomeriei – 1855 (arhivă
+                    // Kummerer (1855) — Harta administrativă a Regatelor Galiției și Lodomeriei (arhivă
                     // PMTiles — Kummerer_1855.pmtiles pe Supabase Storage, construită
                     // din același serviciu ArcGIS; bounds = fullExtent-ul serviciului,
                     // identice cu header-ul arhivei).
@@ -13363,32 +13363,32 @@
                     // Suceava — sursă: bukowina1856.eu.
                     // Tile-urile arhivei există la zoom 1-14.
                     bounds: [[46.8116, 18.3937], [50.8713, 26.6844]],
-                    label: 'Hartă administrativă a Galiției și Lodomeriei – 1855',
+                    label: 'Kummerer (1855)',
                     layerVar: '_galicia1855MapLayer',
                     coverageMinZoom: 1,
                     coverageMaxZoom: 14
                 },
 
                 chartaPrincipatelor: {
-                    // Charta Principatelor (arhivă PMTiles pe Supabase Storage —
+                    // Charta Principatelor (1864) (arhivă PMTiles pe Supabase Storage —
                     // bukowina1856/Charta_Principatelor.pmtiles, JPEG z1–11).
                     // Digitalizare și publicare: Universitatea „Ștefan cel Mare” din
                     // Suceava — sursă: bukowina1856.eu. Bounds = header-ul arhivei.
                     bounds: [[42.9138677, 21.4526541], [48.9559323, 30.9714402]],
-                    label: 'Charta Principatelor',
+                    label: 'Charta Principatelor (1864)',
                     layerVar: '_chartaPrincipatelorMapLayer',
                     coverageMinZoom: 1,
                     coverageMaxZoom: 11
                 },
 
                 mieg: {
-                    // Harta Mieg – Bucovina (arhivă PMTiles pe Supabase Storage —
+                    // Mieg (1778) — Harta Districtului Bucovina (arhivă PMTiles pe Supabase Storage —
                     // bukowina1856/Mieg.pmtiles, PNG z1–15).
                     // Digitalizare și publicare: Universitatea „Ștefan cel Mare” din
                     // Suceava — sursă: bukowina1856.eu. Bounds = header-ul arhivei
                     // (footprint-ul foii Bucovina).
                     bounds: [[47.1331195, 24.3843057], [48.8003722, 26.7342476]],
-                    label: 'Harta Mieg',
+                    label: 'Mieg (1778)',
                     layerVar: '_miegMapLayer',
                     coverageMinZoom: 1,
                     coverageMaxZoom: 15

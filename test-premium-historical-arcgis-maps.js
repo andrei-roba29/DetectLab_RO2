@@ -91,7 +91,7 @@ assert.match(mapApp, /transylvania1859:\s*\{[^}]*bounds:\s*\[\[45\.2059,\s*22\.2
 assert.match(mapApp, /galicia1855:\s*\{[^}]*bounds:\s*\[\[46\.8116,\s*18\.3937\],\s*\[50\.8713,\s*26\.6844\]\]/,
     'Galicia coverage bounds = service fullExtent in WGS84');
 assert.match(mapApp, /label:\s*'Harta Transilvaniei 1859'/, 'coverage popup label uses the exact Transylvania name');
-assert.match(mapApp, /label:\s*'Hartă administrativă a Galiției și Lodomeriei – 1855'/, 'coverage popup label uses the exact Galicia name');
+assert.match(mapApp, /label:\s*'Kummerer \(1855\)'/, 'coverage popup label uses the exact Galicia name');
 assert.match(mapApp, /layerVar:\s*'_transylvania1859MapLayer'/, 'coverage entry wired to the Transylvania layer');
 assert.match(mapApp, /layerVar:\s*'_galicia1855MapLayer'/, 'coverage entry wired to the Galicia layer');
 assert.match(mapApp, /transylvania1859:[\s\S]{0,900}coverageMinZoom:\s*7/, 'Transylvania rectangle hides only from z7');
@@ -118,13 +118,13 @@ assert.ok(subPanel.includes('oninput="setGalicia1855MapOpacity(this.value)"'), '
 
 // Exact display names (data-key fallback text and translation entries).
 assert.ok(subPanel.includes('>Harta Transilvaniei 1859</span>'), 'exact Transylvania name in the panel');
-assert.ok(subPanel.includes('>Hartă administrativă a Galiției și Lodomeriei – 1855</span>'), 'exact Galicia name in the panel');
+assert.ok(subPanel.includes('>Kummerer (1855)</span>'), 'exact Galicia name in the panel');
 for (const lang of ['en', 'ro']) {
     const block = translations.split(/(^|\n)\s{12}(?:en|ro):\s*\{/); // cheap split sanity
     void block;
 }
 assert.match(translations, /layer_transylvania1859:\s*'Harta Transilvaniei 1859'/, 'translation key for Transylvania (exact name)');
-assert.match(translations, /layer_galicia1855:\s*'Hartă administrativă a Galiției și Lodomeriei – 1855'/, 'translation key for Galicia (exact name)');
+assert.match(translations, /layer_galicia1855:\s*'Kummerer \(1855\)'/, 'translation key for Galicia (exact name)');
 // Both languages carry the keys (en block ~line 3.., ro block after).
 const enBlock = translations.slice(translations.indexOf('en: {'), translations.indexOf('ro: {'));
 const roBlock = translations.slice(translations.indexOf('ro: {'));
@@ -133,14 +133,14 @@ assert.ok(roBlock.includes('layer_transylvania1859') && roBlock.includes('layer_
 
 // Info buttons with the mandatory copyright texts.
 const TRANSYLVANIA_INFO = '© Administrativ Karte des Grossfürstenthums Siebenbürgen nach der neuesten Landeseintheilung (1859; 1:144 000, 1 w.zoll= 2000 w. klaftern)';
-const GALICIA_INFO = '© Administrativ-Karte von den Königreichen Galizien und Lodomerien mit dem Grossherzogthume Krakau und den Herzogthümern Auschwitz, Zator und Bukowina : in 60 Blättern - Carl von Kummersberg 1855';
+const GALICIA_INFO = '© Harta administrativă a Regatelor Galiției și Lodomeriei (Kummerer, 1855) — digitizare: USV';
 // Digitization / publication credit + source, required on both maps.
 const DIGITIZATION_CREDIT = 'Digitalizare și publicare: Universitatea „Ștefan cel Mare” din Suceava';
 const SOURCE_CREDIT = 'Sursă: bukowina1856.eu';
 
 assert.ok(subPanel.includes(`showLayerInfo('Harta Transilvaniei 1859','${TRANSYLVANIA_INFO} · ${DIGITIZATION_CREDIT} · ${SOURCE_CREDIT}')`),
     'Transylvania info button carries the required copyright line');
-assert.ok(subPanel.includes(`showLayerInfo('Hartă administrativă a Galiției și Lodomeriei – 1855','${GALICIA_INFO} · ${DIGITIZATION_CREDIT} · ${SOURCE_CREDIT}')`),
+assert.ok(subPanel.includes(`showLayerInfo('Kummerer (1855)','${GALICIA_INFO} · ${SOURCE_CREDIT}')`),
     'Galicia info button carries the required copyright line');
 
 // The ⓘ popup, the Leaflet attribution and the offline-maps panel all repeat
@@ -156,7 +156,8 @@ assert.match(mapApp, /DL\.tile2dOptions\(defId\)|DL\.tile2dOptions\('premium\.ga
 [['premium.transylvania-1859', 'Transylvania', transylvaniaBlock],
  ['premium.galicia-1855', 'Galicia', galiciaBlock]].forEach(([id, which, block]) => {
     const attribution = registry.get(id).attribution;
-    assert.ok(attribution.includes(DIGITIZATION_CREDIT), which + ' Leaflet attribution credits the USV digitization');
+    const expectedCredit = which === 'Transylvania' ? DIGITIZATION_CREDIT : 'digitizare: USV';
+    assert.ok(attribution.includes(expectedCredit), which + ' Leaflet attribution credits the USV digitization');
     assert.ok(attribution.includes('bukowina1856.eu'), which + ' Leaflet attribution names bukowina1856.eu as the source');
     if (which === 'Transylvania') {
         assert.match(block, new RegExp("DL\\.tile2dOptions\\('" + id.replace('.', '\\.') + "'"),

@@ -1073,6 +1073,9 @@
 //   map-gesturing / distance drags (with a thicker fallback tint), and skip
 //   redundant 250 ms --slider-pct / textContent / aria-valuetext writes plus
 //   sync the Satellite opacity mirror immediately on open.
+// v423: the four PMTiles premium sheets are renamed (Austro-Ungaria sec. XIX,
+//   Kummerer (1855), Charta Principatelor (1864), Mieg (1778)) with the
+//   requested attributions; scripts retagged only.
 // v422: PMTiles-hosted premium historical sheets — the Austro-Hungarian
 //   mosaic and Kummerer/Galicia 1855 move to single-file PMTiles archives
 //   on Supabase Storage, and Charta Principatelor + Mieg join them as new
@@ -1082,7 +1085,7 @@
 //   .pmtiles requests straight to the network so a partial archive byte
 //   range can never be cached or served by the app shell. Both scripts
 //   join the pre-cache so the installed PWA keeps working offline.
-const CACHE_NAME = 'detectlab-v422-pmtiles-historical-maps';
+const CACHE_NAME = 'detectlab-v423-pmtiles-names';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1494,15 +1497,15 @@ const PRECACHE_URLS = [
   'js/translations.js?v=20260811',
   'js/leaflet.js',
   'js/vendor/pmtiles.js',
-  'js/pmtiles-layer.js?v=20261227-pmtiles-hist',
-  'js/layer-registry.js?v=20261227-pmtiles-hist',
-  'js/map-app.js?v=20261227-pmtiles-hist',
-  'js/translations.js?v=20261227-pmtiles-hist',
-  'js/subscriptions.js?v=20261227-pmtiles-hist',
-  'js/offline-maps.js?v=20261227-pmtiles-hist',
-  'js/vertical-opacity-control.js?v=20261227-pmtiles-hist',
-  'js/map3d-terrain.js?v=20261227-pmtiles-hist',
-  'js/layer-panel-rows.js?v=20261227-pmtiles-hist',
+  'js/pmtiles-layer.js?v=20261227-pmtiles-names',
+  'js/layer-registry.js?v=20261227-pmtiles-names',
+  'js/map-app.js?v=20261227-pmtiles-names',
+  'js/translations.js?v=20261227-pmtiles-names',
+  'js/subscriptions.js?v=20261227-pmtiles-names',
+  'js/offline-maps.js?v=20261227-pmtiles-names',
+  'js/vertical-opacity-control.js?v=20261227-pmtiles-names',
+  'js/map3d-terrain.js?v=20261227-pmtiles-names',
+  'js/layer-panel-rows.js?v=20261227-pmtiles-names',
   'js/L.Control.Layers.Tree.min.js',
   'js/L.Control.Locate.min.js',
   'js/leaflet-hash.js',

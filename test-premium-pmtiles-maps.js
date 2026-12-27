@@ -128,6 +128,18 @@ assert.match(registry.get('premium.galicia-1855').alt.arcgis,
     'galicia alt.arcgis is the retired ArcGIS Kummerer_1855 endpoint');
 assert.ok(registry.get('premium.austro-hungarian').attribution.includes('Library of Congress'),
     'austro attribution credits the Library of Congress (archive metadata)');
+assert.ok(registry.get('premium.austro-hungarian').attribution.includes('österreichisch-ungarischen Monarchie (1:75 000)'),
+    'austro attribution carries the requested series title (1:75 000)');
+assert.ok(registry.get('premium.galicia-1855').attribution.includes('Harta administrativă a Regatelor Galiției și Lodomeriei (Kummerer, 1855) — digitizare: USV'),
+    'galicia attribution is the requested USV line');
+assert.ok(registry.get('premium.charta-principatelor').attribution.includes('Charta Principatelor Unite ale României (1864) — digitizare: USV'),
+    'charta attribution is the requested USV line');
+assert.ok(registry.get('premium.mieg').attribution.includes('Harta Districtului Bucovina (Mieg, 1778, 1:28 800) — digitizare: USV'),
+    'mieg attribution is the requested USV line');
+assert.strictEqual(registry.get('premium.austro-hungarian').title.ro, 'Austro-Ungaria sec. XIX', 'austro display name');
+assert.strictEqual(registry.get('premium.galicia-1855').title.ro, 'Kummerer (1855)', 'galicia display name');
+assert.strictEqual(registry.get('premium.charta-principatelor').title.ro, 'Charta Principatelor (1864)', 'charta display name');
+assert.strictEqual(registry.get('premium.mieg').title.ro, 'Mieg (1778)', 'mieg display name');
 for (const id of ['premium.galicia-1855', 'premium.charta-principatelor', 'premium.mieg']) {
     assert.ok(registry.get(id).attribution.includes('bukowina1856.eu'),
         id + ' attribution names bukowina1856.eu (archive metadata)');
@@ -176,7 +188,7 @@ console.log('  ✓ map-app.js wiring (helper, panes, toggles, coverage, countrie
 
 // ── 3. index.html: scripts + panel rows + info mapping ──────────────
 assert.ok(html.includes('js/vendor/pmtiles.js'), 'index.html loads the vendored pmtiles build');
-assert.ok(html.includes('js/pmtiles-layer.js?v=20261227-pmtiles-hist'), 'index.html loads the PMTiles Leaflet adapter');
+assert.ok(html.includes('js/pmtiles-layer.js?v=20261227-pmtiles-names'), 'index.html loads the PMTiles Leaflet adapter');
 assert.ok(html.indexOf('js/vendor/pmtiles.js') > html.indexOf('js/leaflet.js'),
     'the pmtiles scripts load after Leaflet');
 assert.ok(html.indexOf('js/pmtiles-layer.js') > html.indexOf('js/vendor/pmtiles.js'),
@@ -196,11 +208,11 @@ for (const [toggleId, setter, pctId, sliderId] of [
 }
 assert.ok(html.includes('data-preview-layer="premium.charta-principatelor"'), 'Charta row advertises its preview layer');
 assert.ok(html.includes('data-preview-layer="premium.mieg"'), 'Mieg row advertises its preview layer');
-assert.ok(html.includes("showLayerInfo('Charta Principatelor'"), 'Charta info button exists');
-assert.ok(html.includes("showLayerInfo('Harta Mieg – Bucovina'"), 'Mieg info button exists');
+assert.ok(html.includes("showLayerInfo('Charta Principatelor (1864)'"), 'Charta info button exists');
+assert.ok(html.includes("showLayerInfo('Mieg (1778)'"), 'Mieg info button exists');
 assert.ok(html.includes('bukowina1856'), 'new rows credit bukowina1856.eu in the info popups');
-assert.ok(html.includes("'Charta Principatelor': 'layer_chartaPrincipatelor'"), 'layer-info title→key mapping for Charta');
-assert.ok(html.includes("'Harta Mieg – Bucovina': 'layer_mieg'"), 'layer-info title→key mapping for Mieg');
+assert.ok(html.includes("'Charta Principatelor (1864)': 'layer_chartaPrincipatelor'"), 'layer-info title→key mapping for Charta');
+assert.ok(html.includes("'Mieg (1778)': 'layer_mieg'"), 'layer-info title→key mapping for Mieg');
 assert.ok(html.includes('Library of Congress'), 'austro info button credits the Library of Congress (archive metadata)');
 console.log('  ✓ index.html (script tags, panel rows, layer-info mapping)');
 
@@ -214,9 +226,11 @@ assert.match(verticalOpacity, /miegMapOpacitySlider:\s*'miegMapToggle'/,
 console.log('  ✓ premium gating (subscriptions wrapper, vertical slider map)');
 
 // ── 5. i18n keys (en + ro; other locales fall back to en) ────────────
-assert.match(translations, /layer_chartaPrincipatelor:\s*'Charta Principatelor'/, 'en/ro key for Charta Principatelor');
-assert.match(translations, /layer_mieg:\s*'Mieg Map – Bukovina'/, 'en key for Mieg');
-assert.match(translations, /layer_mieg:\s*'Harta Mieg – Bucovina'/, 'ro key for Mieg');
+assert.match(translations, /layer_chartaPrincipatelor:\s*'Charta of the United Principalities of Romania \(1864\)'/, 'en key for Charta Principatelor (1864)');
+assert.match(translations, /layer_chartaPrincipatelor:\s*'Charta Principatelor \(1864\)'/, 'ro key for Charta Principatelor (1864)');
+assert.match(translations, /layer_mieg:\s*'Mieg \(1778\)'/, 'en/ro key for Mieg (1778)');
+assert.match(translations, /layer_galicia1855:\s*'Kummerer \(1855\)'/, 'en/ro key for Kummerer (1855)');
+assert.match(translations, /layer_austrohu:\s*'Austro-Ungaria sec\. XIX'/, 'ro key for Austro-Ungaria sec. XIX');
 console.log('  ✓ translations (layer_chartaPrincipatelor, layer_mieg)');
 
 // ── 6. 3D: pmtiles:// protocol registration ─────────────────────────
@@ -239,12 +253,12 @@ console.log('  ✓ layer-panel-rows.js previews (pmtiles pseudo-URLs → blob UR
 
 // ── 8. Service worker: precache + Range passthrough ─────────────────
 const sw = read('sw.js');
-assert.ok(sw.includes('detectlab-v422-pmtiles-historical-maps'), 'CACHE_NAME bumped for the PMTiles release');
+assert.ok(sw.includes('detectlab-v423-pmtiles-names'), 'CACHE_NAME bumped for the PMTiles release');
 assert.ok(sw.includes("'js/vendor/pmtiles.js'"), 'sw.js pre-caches the vendored pmtiles build');
-assert.ok(sw.includes("'js/pmtiles-layer.js?v=20261227-pmtiles-hist'"), 'sw.js pre-caches the PMTiles adapter');
+assert.ok(sw.includes("'js/pmtiles-layer.js?v=20261227-pmtiles-names'"), 'sw.js pre-caches the PMTiles adapter');
 for (const asset of ['layer-registry', 'map-app', 'translations', 'subscriptions', 'offline-maps', 'vertical-opacity-control', 'map3d-terrain', 'layer-panel-rows']) {
-    assert.ok(html.includes(`js/${asset}.js?v=20261227-pmtiles-hist`), 'index.html retags js/' + asset + '.js for the PMTiles release');
-    assert.ok(sw.includes(`'js/${asset}.js?v=20261227-pmtiles-hist'`), 'sw.js pre-caches js/' + asset + '.js with the release tag');
+    assert.ok(html.includes(`js/${asset}.js?v=20261227-pmtiles-names`), 'index.html retags js/' + asset + '.js for the PMTiles release');
+    assert.ok(sw.includes(`'js/${asset}.js?v=20261227-pmtiles-names'`), 'sw.js pre-caches js/' + asset + '.js with the release tag');
 }
 assert.match(sw, /\\\.pmtiles\$\/i\.test\(requestURL\.pathname\)\s*\)\s*return;/,
     'sw.js passes .pmtiles Range requests straight to the network (never cached)');

@@ -430,7 +430,7 @@ function testRotatedImageOverlayAndWiring() {
     for (const asset of ['js/map-app.js', 'js/romania-heritage.js', 'js/patrimoniu-clustering.js', 'js/lidar-photo-filter.js', 'js/hist-shift.js']) {
         /* map-app.js was retagged by the later PMTiles release; the rest
          * still carry this release's tag. */
-        const assetTag = asset === 'js/map-app.js' ? '20261227-pmtiles-hist' : TAG;
+        const assetTag = asset === 'js/map-app.js' ? '20261227-pmtiles-names' : TAG;
         assert.ok(index.includes(`${asset}?v=${assetTag}`), `index.html loads ${asset}?v=${assetTag}`);
         assert.ok(sw.includes(`'${asset}?v=${assetTag}'`), `sw.js precaches ${asset}?v=${assetTag}`);
     }
