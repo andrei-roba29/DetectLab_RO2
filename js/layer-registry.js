@@ -744,14 +744,25 @@
             notes: 'Own tile store (Cloudflare R2 public bucket); the 2D code keeps a window.<NAME>_TILE_MAX_NATIVE_Z override.'
         },
         {
-            id: 'premium.austro-hungarian', group: 'hist-premium', z: 642, kind: 'xyz',
+            id: 'premium.austro-hungarian', group: 'hist-premium', z: 642, kind: 'pmtiles',
             title: { ro: 'Harta Austro-Ungară (1869–1912)', en: 'Austro-Hungarian Map (1869–1912)' },
-            url: 'https://pub-638f9319d3994d9ba6b7c4ce178867fd.r2.dev/Galitzien_and_Bukovina-1861-1864/1869-1912/{z}/{x}/{y}.jpg',
-            tileSize: 256, minZoom: 8, maxZoom: 20, maxNativeZoom: 13, opacity: 0.80,
-            attribution: '© Austro-Hungarian Map 1861-1864',
-            cors: 'unknown', proxy: 'auto',
+            /* Single-file PMTiles archive (Supabase Storage, HTTP Range) —
+             * the georeferenced Library of Congress mosaic. Header facts
+             * (read from the archive itself): JPEG tiles, tile compression
+             * none, zooms 0–14, 516 671 tiles. The previous Cloudflare R2
+             * XYZ pyramid stays under alt.r2 as a rollback (and is still
+             * what the offline-maps panel downloads). See
+             * PMTILES_HISTORICAL_MAPS.md. */
+            url: 'https://dacboefvooxgsngxkavx.supabase.co/storage/v1/object/public/Harti/austro_hungarian_maps_geo.pmtiles',
+            alt: {
+                'r2': 'https://pub-638f9319d3994d9ba6b7c4ce178867fd.r2.dev/Galitzien_and_Bukovina-1861-1864/1869-1912/{z}/{x}/{y}.jpg'
+            },
+            tileSize: 256, minZoom: 0, maxZoom: 20, maxNativeZoom: 14, opacity: 0.80,
+            bounds: [[40.2459915, 10.3271484], [53.0015623, 28.0151367]],
+            attribution: '© Austro-Hungarian Monarchy Georeferenced Maps · <a href="https://data.labs.loc.gov/austro-hungarian-maps" target="_blank" rel="noopener noreferrer">Library of Congress, Geography and Map Division</a>',
+            cors: 'yes', proxy: 'never', guard: false,
             ui: { toggle: 'austrohuMapToggle', slider: 'austrohuMapOpacitySlider', pct: 'austrohuMapPct', fn: 'toggleAustrohuMap', var2d: '_austrohuMapLayer', parent: 'histPremiumToggle', maxNativeZoomGlobal: 'AUSTROHU_TILE_MAX_NATIVE_Z' },
-            notes: 'Own tile store (Cloudflare R2).'
+            notes: 'PMTiles raster archive (JPEG, z0–14) on Supabase Storage; 2D reads it through js/pmtiles-layer.js (Range requests), 3D through the pmtiles:// MapLibre protocol. alt.r2 is the retired XYZ pyramid.'
         },
         {
             id: 'premium.moldova-1868', group: 'hist-premium', z: 643, kind: 'xyz',
@@ -834,14 +845,55 @@
             notes: 'ArcGIS tiled raster service (Esri-hosted, CORS-enabled) clipped to the sheet footprint.'
         },
         {
-            id: 'premium.galicia-1855', group: 'hist-premium', z: 653, kind: 'arcgis-image',
+            id: 'premium.galicia-1855', group: 'hist-premium', z: 653, kind: 'pmtiles',
             title: { ro: 'Galitia 1855 (Kummerer)', en: 'Galicia 1855 (Kummerer)' },
-            url: 'https://tiles.arcgis.com/tiles/t2AVhHhEnEvHcPF6/arcgis/rest/services/Kummerer_1855/MapServer/tile/{z}/{y}/{x}',
-            tileSize: 256, minZoom: 6, maxZoom: 20, maxNativeZoom: 14, opacity: 0.80,
+            /* The same Kummerer_1855 sheet the ArcGIS service below served,
+             * repacked as a PMTiles archive (JPEG tiles, compression none,
+             * zooms 1–14, 73 654 tiles) and hosted on Supabase Storage.
+             * The archive's own bounds are the service fullExtent, so the
+             * coverage rectangle and viewport gating are unchanged; the
+             * archive simply starts at z1 instead of the service's LOD 6.
+             * alt.arcgis keeps the retired endpoint as a rollback (and is
+             * still what the offline-maps panel downloads). */
+            url: 'https://dacboefvooxgsngxkavx.supabase.co/storage/v1/object/public/Harti/bukowina1856/Kummerer_1855.pmtiles',
+            alt: {
+                'arcgis': 'https://tiles.arcgis.com/tiles/t2AVhHhEnEvHcPF6/arcgis/rest/services/Kummerer_1855/MapServer/tile/{z}/{y}/{x}'
+            },
+            tileSize: 256, minZoom: 1, maxZoom: 20, maxNativeZoom: 14, opacity: 0.80,
+            bounds: [[46.8116, 18.3937], [50.8713, 26.6844]],
             attribution: '© Administrativ-Karte von Galizien und Lodomerien - Carl von Kummersberg 1855 · Digitalizare și publicare: Universitatea „Ștefan cel Mare” din Suceava · Sursă: <a href="https://bukowina1856.eu" target="_blank" rel="noopener noreferrer">bukowina1856.eu</a>',
-            cors: 'yes', proxy: 'auto',
+            cors: 'yes', proxy: 'never', guard: false,
             ui: { toggle: 'galicia1855MapToggle', slider: 'galicia1855MapOpacitySlider', pct: 'galicia1855MapPct', fn: 'toggleGalicia1855Map', var2d: '_galicia1855MapLayer', parent: 'histPremiumToggle', maxNativeZoomGlobal: 'GALICIA1855_TILE_MAX_NATIVE_Z' },
-            notes: 'ArcGIS tiled raster service (Esri-hosted, CORS-enabled).'
+            notes: 'PMTiles raster archive (JPEG, z1–14) on Supabase Storage, built from the ArcGIS Kummerer_1855 service kept under alt.arcgis.'
+        },
+
+        /* ── premium historical maps — bukowina1856 PMTiles archives ──────
+         * Same USV Suceava digitization family as Galicia 1855 above:
+         * raster tiles harvested from the bukowina1856.eu ArcGIS services
+         * and packed into PMTiles on Supabase Storage (HTTP Range reads,
+         * see PMTILES_HISTORICAL_MAPS.md). Zoom windows and bounds are the
+         * archives' own header facts, probed from the files themselves. */
+        {
+            id: 'premium.charta-principatelor', group: 'hist-premium', z: 668, kind: 'pmtiles',
+            title: { ro: 'Charta Principatelor', en: 'Charta of the Principalities' },
+            url: 'https://dacboefvooxgsngxkavx.supabase.co/storage/v1/object/public/Harti/bukowina1856/Charta_Principatelor.pmtiles',
+            tileSize: 256, minZoom: 1, maxZoom: 20, maxNativeZoom: 11, opacity: 0.80,
+            bounds: [[42.9138677, 21.4526541], [48.9559323, 30.9714402]],
+            attribution: '© USV (Universitatea „Ștefan cel Mare” din Suceava) / <a href="https://bukowina1856.eu" target="_blank" rel="noopener noreferrer">bukowina1856.eu</a>',
+            cors: 'yes', proxy: 'never', guard: false,
+            ui: { toggle: 'chartaPrincipatelorMapToggle', slider: 'chartaPrincipatelorMapOpacitySlider', pct: 'chartaPrincipatelorMapPct', fn: 'toggleChartaPrincipatelorMap', var2d: '_chartaPrincipatelorMapLayer', parent: 'histPremiumToggle', maxNativeZoomGlobal: 'CHARTAPRINCIPATELOR_TILE_MAX_NATIVE_Z' },
+            notes: 'PMTiles raster archive (JPEG, z1–11, 3 411 tiles) from the ArcGIS Charta_Principatelor service via bukowina1856.eu.'
+        },
+        {
+            id: 'premium.mieg', group: 'hist-premium', z: 669, kind: 'pmtiles',
+            title: { ro: 'Harta Mieg – Bucovina', en: 'Mieg Map – Bukovina' },
+            url: 'https://dacboefvooxgsngxkavx.supabase.co/storage/v1/object/public/Harti/bukowina1856/Mieg.pmtiles',
+            tileSize: 256, minZoom: 1, maxZoom: 20, maxNativeZoom: 15, opacity: 0.80,
+            bounds: [[47.1331195, 24.3843057], [48.8003722, 26.7342476]],
+            attribution: '© USV (Universitatea „Ștefan cel Mare” din Suceava) / <a href="https://bukowina1856.eu" target="_blank" rel="noopener noreferrer">bukowina1856.eu</a>',
+            cors: 'yes', proxy: 'never', guard: false,
+            ui: { toggle: 'miegMapToggle', slider: 'miegMapOpacitySlider', pct: 'miegMapPct', fn: 'toggleMiegMap', var2d: '_miegMapLayer', parent: 'histPremiumToggle', maxNativeZoomGlobal: 'MIEG_TILE_MAX_NATIVE_Z' },
+            notes: 'PMTiles raster archive (PNG, z1–15, 33 737 tiles) from the ArcGIS Mieg service via bukowina1856.eu; the sheet is the Bukovina footprint in its header bounds.'
         },
         {
             id: 'premium.mitteleuropa', group: 'hist-premium', z: 654, kind: 'wms',
@@ -1693,6 +1745,15 @@
         if (resolved.template) return resolved.template;
         if (resolved.kind === 'wms') return wmsTemplate(resolved, opts);
         if (resolved.kind === 'wmts') return wmtsTemplate(resolved, opts);
+        if (resolved.kind === 'pmtiles') {
+            /* The definition URL is the archive itself, not a tile
+             * template: MapLibre reads tiles out of it through the
+             * `pmtiles://` protocol (registered in js/map3d-terrain.js
+             * from the vendored pmtiles build). The same-origin tile
+             * proxy can never serve this — it builds XYZ URLs. */
+            var archive = String(resolved.url || '').replace(/\/+$/, '');
+            return archive ? 'pmtiles://' + archive + '/{z}/{x}/{y}' : null;
+        }
         var url = opts.url || resolved.url || '';
         if (!url) return null;
         if (resolved.scheme === 'tms') return url;   /* MapLibre flips y itself */
@@ -1741,6 +1802,13 @@
         if (opts.forceProxy === true) return true;
         if (opts.forceProxy === false) return false;
         if (!def || def.proxy === 'never') return false;
+        /* PMTiles archives are read with HTTP Range requests straight
+         * from the host (Supabase Storage answers 206 + CORS `*`).
+         * The proxy builds `{z}/{x}/{y}` URLs and would hand MapLibre
+         * the archive URL itself as if it were a tile — so a healed
+         * host entry (the supabase.co host is shared with ordinary XYZ
+         * layers) must never pull a pmtiles definition through it. */
+        if (def.kind === 'pmtiles') return false;
         if (def.proxy === 'always') return true;
         if (def.reproject) return true;
         var host = hostOf(def);

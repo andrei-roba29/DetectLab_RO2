@@ -76,7 +76,7 @@ console.log('  ✓ the photo is a mean, violet-washed backdrop underneath the co
 
 /* ── 3. Every historical sublayer row opts in, and every id resolves ───── */
 const tagged = [...html.matchAll(/data-preview-layer="([^"]+)"/g)].map(m => m[1]);
-assert(tagged.length === 29, 'all 29 remaining historical sublayer rows carry a preview layer id (got ' + tagged.length + ')');
+assert(tagged.length === 31, 'all 31 historical sublayer rows carry a preview layer id (got ' + tagged.length + ')');
 assert.deepStrictEqual(tagged, [...new Set(tagged)], 'no row is tagged twice');
 
 const fakeDocument = {
@@ -112,7 +112,31 @@ tagged.forEach(id => {
     assert(candidates.length > 0, 'no tile-photo candidates for the tagged row ' + id);
     const url = api.urlFor(id);
     assert(url, 'no tile-photo URL for the tagged row ' + id);
-    assert(/^https:\/\//.test(url), 'the row photo is an https tile request: ' + id);
+    const defForRow = sandboxWindow.DetectLabLayers.get(id);
+    if (defForRow && defForRow.kind === 'pmtiles') {
+        /* PMTiles rows preview through a pmtiles:// pseudo-URL naming one
+         * tile inside the archive: the loader reads it out with Range
+         * requests (js/pmtiles-layer.js tileBlobUrl) and swaps in a blob
+         * URL before the <img> ever sees it — the pseudo-URL itself is
+         * never fetched, so it is not an https request. */
+        const m = /^pmtiles:\/\/(.+)\/(\d+)\/(\d+)\/(\d+)$/.exec(url);
+        assert(m, 'the row photo is a pmtiles:// tile pseudo-URL: ' + id);
+        assert.strictEqual(m[1], defForRow.url, 'the pseudo-URL names the layer\'s own archive: ' + id);
+        const pz = Number(m[2]);
+        assert(pz >= (defForRow.minZoom || 0) && pz <= (defForRow.maxNativeZoom || defForRow.maxZoom || 22),
+            'the pmtiles preview zoom is inside the archive zoom window: ' + id);
+        if (defForRow.bounds && defForRow.bounds.length === 2) {
+            const centre = tileCentre({ z: pz, x: Number(m[3]), y: Number(m[4]) });
+            const south = defForRow.bounds[0][0], west = defForRow.bounds[0][1];
+            const north = defForRow.bounds[1][0], east = defForRow.bounds[1][1];
+            assert(centre.lat >= south - 0.5 && centre.lat <= north + 0.5 &&
+                   centre.lng >= west - 0.5 && centre.lng <= east + 0.5,
+                'the pmtiles preview tile falls inside ' + id + ' (' + centre.lat.toFixed(3) + ', ' +
+                centre.lng.toFixed(3) + ' vs its declared bounds)');
+        }
+    } else {
+        assert(/^https:\/\//.test(url), 'the row photo is an https tile request: ' + id);
+    }
 });
 
 /* Every historical layer of the registry either declares a bounding box or is
@@ -316,7 +340,7 @@ console.log('  ✓ previews load only for visible rows, once, and fail soft');
 }
 
 /* ── 6. Wiring: cache-busting, precache, shell version ─────────────────── */
-const TAG = '20261115-danish-rows';
+const TAG = '20261227-pmtiles-hist';
 const STYLES_TAG = '20261115-danish-rows';
 assert(html.includes('js/layer-panel-rows.js?v=' + TAG), 'index.html loads the row chrome, versioned');
 assert(sw.includes("'js/layer-panel-rows.js?v=" + TAG + "'"), 'sw.js precaches the row chrome');

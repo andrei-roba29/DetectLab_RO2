@@ -428,8 +428,11 @@ function testRotatedImageOverlayAndWiring() {
     assert.ok(cacheMatch && Number(cacheMatch[1]) >= 420, 'sw cache bumped to v420+');
     assert.ok(heritage.includes(`READER_TAG = '${TAG}'`), 'romania-heritage loads updated geopackage-reader');
     for (const asset of ['js/map-app.js', 'js/romania-heritage.js', 'js/patrimoniu-clustering.js', 'js/lidar-photo-filter.js', 'js/hist-shift.js']) {
-        assert.ok(index.includes(`${asset}?v=${TAG}`), `index.html loads ${asset}?v=${TAG}`);
-        assert.ok(sw.includes(`'${asset}?v=${TAG}'`), `sw.js precaches ${asset}?v=${TAG}`);
+        /* map-app.js was retagged by the later PMTiles release; the rest
+         * still carry this release's tag. */
+        const assetTag = asset === 'js/map-app.js' ? '20261227-pmtiles-hist' : TAG;
+        assert.ok(index.includes(`${asset}?v=${assetTag}`), `index.html loads ${asset}?v=${assetTag}`);
+        assert.ok(sw.includes(`'${asset}?v=${assetTag}'`), `sw.js precaches ${asset}?v=${assetTag}`);
     }
     assert.ok(sw.includes(`'js/geopackage-reader.js?v=${TAG}'`), 'sw.js precaches geopackage-reader');
     console.log('  ✓ L.RotatedImageOverlay viewport clipping + rAF coalescing + wiring');

@@ -144,7 +144,8 @@ assert(!html.includes('ios-fallback-keyboard'), 'native keyboard is not overlaid
 assert(!sw.includes('js/ios-fallback-keyboard.js'), 'fallback keyboard is not precached');
 assert(!html.includes('dlIosKeyboard') && !html.includes('--dl-ios-keys-height'));
 for (const file of ['friends', 'library-of-babel', 'subscriptions']) {
-    const url = `js/${file}.js?v=20261101-ios-flow-keyboard`;
+    /* subscriptions.js was retagged by the later PMTiles release. */
+    const url = `js/${file}.js?v=${file === 'subscriptions' ? '20261227-pmtiles-hist' : '20261101-ios-flow-keyboard'}`;
     assert(html.includes(url) && sw.includes(url), `${url} must be loaded and precached`);
 }
 const helperUrl = 'js/ios-input-focus.js?v=20261102-ios-viewport-settle';

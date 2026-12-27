@@ -245,6 +245,12 @@
             bounds: boundsArray(46.0, 22.0, 49.1, 27.2),
             description: { ro: 'Hartă istorică regională', en: 'Regional historical map' }, onlineKey: '_bucovinaMapLayer'
         },
+        /* Offline copy: the online layer now reads the PMTiles archive
+         * (premium.austro-hungarian in js/layer-registry.js, whose alt.r2 is
+         * this same pyramid) — a Range-sliced archive cannot be downloaded
+         * tile by tile, so the offline panel keeps fetching the XYZ pyramid
+         * it always used. The downloaded area is therefore the older,
+         * smaller Galicia–Bukovina footprint. See PMTILES_HISTORICAL_MAPS.md. */
         {
             id: 'austrohu', label: { ro: 'Harta Austro-Ungară', en: 'Austro-Hungarian Map' }, category: 'premium', requiresPremium: true,
             url: 'https://pub-638f9319d3994d9ba6b7c4ce178867fd.r2.dev/Galitzien_and_Bukovina-1861-1864/1869-1912/{z}/{x}/{y}.jpg',
@@ -280,6 +286,10 @@
             bounds: boundsArray(45.2059, 22.2319, 47.7300, 26.7037),
             description: { ro: 'Hartă administrativă istorică · Digitalizare și publicare: Universitatea „Ștefan cel Mare” din Suceava · Sursă: bukowina1856.eu', en: 'Historical administrative map · Digitized and published by “Ștefan cel Mare” University of Suceava · Source: bukowina1856.eu' }, onlineKey: '_transylvania1859MapLayer'
         },
+        /* Offline copy: the online layer now reads the PMTiles archive built
+         * from this same ArcGIS service (premium.galicia-1855, alt.arcgis);
+         * the offline downloader keeps fetching whole XYZ tiles from the
+         * service. See PMTILES_HISTORICAL_MAPS.md. */
         {
             id: 'galicia1855', label: { ro: 'Galiția și Lodomeria 1855', en: 'Galicia and Lodomeria 1855' }, category: 'premium', requiresPremium: true,
             url: 'https://tiles.arcgis.com/tiles/t2AVhHhEnEvHcPF6/arcgis/rest/services/Kummerer_1855/MapServer/tile/{z}/{y}/{x}',

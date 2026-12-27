@@ -100,6 +100,8 @@
         kdrGbMapOpacitySlider: 'kdrGbMapToggle',
         wig100kMapOpacitySlider: 'wig100kMapToggle',
         galicia1855MapOpacitySlider: 'galicia1855MapToggle',
+        chartaPrincipatelorMapOpacitySlider: 'chartaPrincipatelorMapToggle',
+        miegMapOpacitySlider: 'miegMapToggle',
         /* UK historical premium sublayers (NLS / MapTiler): same mirror →
            switch wiring as the rest of the Historical maps accordion. */
         ukOsLondon1893MapOpacitySlider: 'ukOsLondon1893MapToggle',

@@ -58,6 +58,8 @@
         'premium.walachia-1855':       { lat: 44.4268, lng: 26.1025 }, /* Bucharest */
         'premium.banat':               { lat: 45.748, lng: 21.208 },   /* Timișoara */
         'premium.galicia-1855':        { lat: 49.842, lng: 24.031 },   /* Lviv */
+        'premium.charta-principatelor': { lat: 46.017, lng: 26.212 },  /* archive centre (Iași area) */
+        'premium.mieg':                { lat: 47.973, lng: 25.559 },   /* archive centre (Suceava) */
         'premium.mitteleuropa':        { lat: 52.232, lng: 21.006 },   /* Warsaw */
         'premium.chrzanowski':         { lat: 50.062, lng: 19.937 },   /* Kraków */
         'premium.reymann':             { lat: 52.406, lng: 16.925 },   /* Poznań */
@@ -102,6 +104,7 @@
     var HISTORICAL_GROUPS = { 'hist-free': true, 'hist-premium': true };
 
     var READY = {};          /* url → the tile really loaded, paint it at once */
+    var READY_BLOBS = {};    /* pmtiles:// pseudo-url → resolved blob URL */
     var BROKEN = {};         /* url → it failed once, never ask again          */
     var PENDING = [];        /* in-flight Image()s — keeps them alive         */
     var QUEUE = [];          /* rows waiting for a free request slot          */
@@ -226,6 +229,36 @@
             });
         }
 
+        if (def.kind === 'pmtiles') {
+            /* A PMTiles archive has no tile URL an <img> could load: the
+             * candidates are `pmtiles://<archive>/<z>/<x>/<y>` pseudo-URLs
+             * that load() resolves through js/pmtiles-layer.js (HTTP Range
+             * reads) to a blob URL first. Same anchor/bounds candidate walk
+             * as the XYZ branch above — closest tiles first, so a sheet
+             * edge at the anchor cannot leave the row blank. */
+            var pz = zoomOf(def);
+            var pcx = tileX(centre.lng, pz);
+            var pcy = tileY(centre.lat, pz);
+            var pCandidates = [];
+            var pMinX = pcx - 2, pMaxX = pcx + 2, pMinY = pcy - 2, pMaxY = pcy + 2;
+            var pBounds = def.bounds;
+            if (pBounds && pBounds.length === 2) {
+                pMinX = tileX(pBounds[0][1], pz);
+                pMaxX = tileX(pBounds[1][1], pz);
+                pMinY = tileY(pBounds[1][0], pz);
+                pMaxY = tileY(pBounds[0][0], pz);
+            }
+            for (var px = pMinX; px <= pMaxX; px++) {
+                for (var py = pMinY; py <= pMaxY; py++) {
+                    pCandidates.push({ x: px, y: py, distance: Math.abs(px - pcx) + Math.abs(py - pcy) });
+                }
+            }
+            pCandidates.sort(function (a, b) { return a.distance - b.distance; });
+            return pCandidates.slice(0, 25).map(function (tile) {
+                return 'pmtiles://' + def.url + '/' + pz + '/' + tile.x + '/' + tile.y;
+            });
+        }
+
         if (def.kind === 'wms') {
             var m = mercator(centre.lat, centre.lng);
             /* Keep the requested window's aspect ratio equal to the image's
@@ -336,7 +369,7 @@
            404 at the anchor tile should try nearby tiles from the same map. */
         var first = urls[0];
         if (READY[first]) {
-            paint(row, first);
+            paint(row, READY_BLOBS[first] || first);
             return;
         }
         row.setAttribute('data-row-preview-state', 'pending');
@@ -358,7 +391,7 @@
             return;
         }
         if (READY[url]) {
-            paint(row, url);
+            paint(row, READY_BLOBS[url] || url);
             return;
         }
         var img = new root.Image();
@@ -375,7 +408,7 @@
         img.onload = function () {
             release();
             READY[url] = true;
-            paint(row, url);
+            paint(row, READY_BLOBS[url] || url);
         };
         img.onerror = function () {
             release();
@@ -386,7 +419,25 @@
             pump();
         };
         PENDING.push(img);
-        img.src = url;
+        if (url.indexOf('pmtiles://') === 0) {
+            /* Resolve the archive tile to a blob URL first (Range reads
+             * via js/pmtiles-layer.js); a missing tile there is just an
+             * error for this candidate, exactly like a 404 XYZ tile. */
+            resolvePmtilesTile(url).then(function (blobUrl) {
+                if (!blobUrl) { img.onerror(); return; }
+                READY_BLOBS[url] = blobUrl;
+                img.src = blobUrl;
+            }, function () { img.onerror(); });
+        } else {
+            img.src = url;
+        }
+    }
+
+    function resolvePmtilesTile(pseudoUrl) {
+        var match = String(pseudoUrl).match(/^pmtiles:\/\/(.+)\/(\d+)\/(\d+)\/(\d+)$/);
+        var api = root.DetectLabPMTiles;
+        if (!match || !api || typeof api.tileBlobUrl !== 'function') return Promise.resolve(null);
+        return api.tileBlobUrl(match[1], Number(match[2]), Number(match[3]), Number(match[4]));
     }
 
     function sweep() {

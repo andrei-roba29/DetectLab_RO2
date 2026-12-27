@@ -1073,7 +1073,16 @@
 //   map-gesturing / distance drags (with a thicker fallback tint), and skip
 //   redundant 250 ms --slider-pct / textContent / aria-valuetext writes plus
 //   sync the Satellite opacity mirror immediately on open.
-const CACHE_NAME = 'detectlab-v421-vertical-slider-paint';
+// v422: PMTiles-hosted premium historical sheets — the Austro-Hungarian
+//   mosaic and Kummerer/Galicia 1855 move to single-file PMTiles archives
+//   on Supabase Storage, and Charta Principatelor + Mieg join them as new
+//   premium rows. Tiles are read from the archives with HTTP Range
+//   requests (js/vendor/pmtiles.js + js/pmtiles-layer.js in 2D, the
+//   pmtiles:// MapLibre protocol in 3D); the fetch handler below passes
+//   .pmtiles requests straight to the network so a partial archive byte
+//   range can never be cached or served by the app shell. Both scripts
+//   join the pre-cache so the installed PWA keeps working offline.
+const CACHE_NAME = 'detectlab-v422-pmtiles-historical-maps';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1484,6 +1493,16 @@ const PRECACHE_URLS = [
   'js/translations.js?v=2026080702',
   'js/translations.js?v=20260811',
   'js/leaflet.js',
+  'js/vendor/pmtiles.js',
+  'js/pmtiles-layer.js?v=20261227-pmtiles-hist',
+  'js/layer-registry.js?v=20261227-pmtiles-hist',
+  'js/map-app.js?v=20261227-pmtiles-hist',
+  'js/translations.js?v=20261227-pmtiles-hist',
+  'js/subscriptions.js?v=20261227-pmtiles-hist',
+  'js/offline-maps.js?v=20261227-pmtiles-hist',
+  'js/vertical-opacity-control.js?v=20261227-pmtiles-hist',
+  'js/map3d-terrain.js?v=20261227-pmtiles-hist',
+  'js/layer-panel-rows.js?v=20261227-pmtiles-hist',
   'js/L.Control.Layers.Tree.min.js',
   'js/L.Control.Locate.min.js',
   'js/leaflet-hash.js',
@@ -2308,6 +2327,13 @@ self.addEventListener('fetch', function (event) {
   // the user previously downloaded this exact tile URL. If it is not cached,
   // the original network request proceeds unchanged.
   if (requestURL.origin !== location.origin) {
+    // ── PMTiles archives: Range requests must reach the network untouched ──
+    //     The premium historical sheets are single .pmtiles files read
+    //     tile by tile with `Range:` requests (js/pmtiles-layer.js in 2D,
+    //     the pmtiles:// protocol in 3D). A 206 partial response is not a
+    //     cacheable whole response — never look it up in, or store it in,
+    //     any cache: let the browser fetch it exactly as asked.
+    if (/\.pmtiles$/i.test(requestURL.pathname)) return;
     // ── Roman roads („Drumuri romane”) ──
     // The route-segment NDJSON is the one supabase.co request worth keeping:
     // it is immutable (the object name carries its id) and it is tens of MB,

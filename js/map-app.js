@@ -13257,9 +13257,14 @@
                     layerVar: '_bucovinaMapLayer'
                 },
                 austrohu: {
-                    bounds: [[47.5469, 21.6211], [48.3124, 26.8506]],
-                    label: 'Austro-Hungarian 1861-1864',
-                    layerVar: '_austrohuMapLayer'
+                    // PMTiles archive header bounds (the Library of Congress
+                    // georeferenced mosaic, whole monarchy): the red
+                    // rectangle replaces the tiles outside z0–14.
+                    bounds: [[40.2459915, 10.3271484], [53.0015623, 28.0151367]],
+                    label: 'Austro-Hungarian Map',
+                    layerVar: '_austrohuMapLayer',
+                    coverageMinZoom: 0,
+                    coverageMaxZoom: 14
                 },
 
                 moldova1868: {
@@ -13350,16 +13355,43 @@
                 },
 
                 galicia1855: {
-                    // Hartă administrativă a Galiției și Lodomeriei – 1855 (Tiled Map
-                    // Service, ArcGIS Online — Kummerer_1855). fullExtent WGS84.
+                    // Hartă administrativă a Galiției și Lodomeriei – 1855 (arhivă
+                    // PMTiles — Kummerer_1855.pmtiles pe Supabase Storage, construită
+                    // din același serviciu ArcGIS; bounds = fullExtent-ul serviciului,
+                    // identice cu header-ul arhivei).
                     // Digitalizare și publicare: Universitatea „Ștefan cel Mare” din
                     // Suceava — sursă: bukowina1856.eu.
-                    // Tile-urile native există doar la zoom 6-14 (minLOD 6, maxLOD 14).
+                    // Tile-urile arhivei există la zoom 1-14.
                     bounds: [[46.8116, 18.3937], [50.8713, 26.6844]],
                     label: 'Hartă administrativă a Galiției și Lodomeriei – 1855',
                     layerVar: '_galicia1855MapLayer',
-                    coverageMinZoom: 6,
+                    coverageMinZoom: 1,
                     coverageMaxZoom: 14
+                },
+
+                chartaPrincipatelor: {
+                    // Charta Principatelor (arhivă PMTiles pe Supabase Storage —
+                    // bukowina1856/Charta_Principatelor.pmtiles, JPEG z1–11).
+                    // Digitalizare și publicare: Universitatea „Ștefan cel Mare” din
+                    // Suceava — sursă: bukowina1856.eu. Bounds = header-ul arhivei.
+                    bounds: [[42.9138677, 21.4526541], [48.9559323, 30.9714402]],
+                    label: 'Charta Principatelor',
+                    layerVar: '_chartaPrincipatelorMapLayer',
+                    coverageMinZoom: 1,
+                    coverageMaxZoom: 11
+                },
+
+                mieg: {
+                    // Harta Mieg – Bucovina (arhivă PMTiles pe Supabase Storage —
+                    // bukowina1856/Mieg.pmtiles, PNG z1–15).
+                    // Digitalizare și publicare: Universitatea „Ștefan cel Mare” din
+                    // Suceava — sursă: bukowina1856.eu. Bounds = header-ul arhivei
+                    // (footprint-ul foii Bucovina).
+                    bounds: [[47.1331195, 24.3843057], [48.8003722, 26.7342476]],
+                    label: 'Harta Mieg',
+                    layerVar: '_miegMapLayer',
+                    coverageMinZoom: 1,
+                    coverageMaxZoom: 15
                 },
 
                 mitteleuropa: {
@@ -13692,7 +13724,7 @@
                     // sheet genuinely shows (home region first).
                     premium_josephine: ['RO'],
                     premium_bucovina: ['RO', 'UA'],
-                    premium_austrohu: ['RO', 'MD', 'UA'],
+                    premium_austrohu: ['RO', 'MD', 'UA', 'HU', 'AT', 'CZ', 'SK', 'PL', 'HR', 'RS'],
                     premium_moldova1868: ['RO', 'MD'],
                     premium_moldovawwii: ['RO', 'MD'],
                     premium_polishtactical1933: ['RO', 'MD', 'UA'],
@@ -13701,6 +13733,8 @@
                     premium_banat: ['RO', 'HU', 'RS'],
                     premium_walachia: ['RO'],
                     premium_transylvania1859: ['RO'],
+                    premium_chartaPrincipatelor: ['RO', 'MD', 'UA', 'BG'],
+                    premium_mieg: ['RO', 'UA'],
                     // United Kingdom · Ordnance Survey / Bartholomew sheets
                     // (MapTiler / National Library of Scotland). The seamless
                     // c.1900 pyramid and the Bartholomew Ireland sheet both
@@ -14011,6 +14045,8 @@
                     { key: 'kdr_gb', toggle: 'kdrGbMapToggle', row: 'kdrGbRow' },
                     { key: 'wig100k', toggle: 'wig100kMapToggle', row: 'wig100kRow' },
                     { key: 'galicia1855', toggle: 'galicia1855MapToggle', row: 'galicia1855Row' },
+                    { key: 'chartaPrincipatelor', toggle: 'chartaPrincipatelorMapToggle', row: 'chartaPrincipatelorRow' },
+                    { key: 'mieg', toggle: 'miegMapToggle', row: 'miegRow' },
                     // United Kingdom · Ordnance Survey / Bartholomew (MapTiler / NLS)
                     { key: 'ukOsLondon1893', toggle: 'ukOsLondon1893MapToggle', row: 'ukOsLondon1893Row' },
                     { key: 'ukOs1919', toggle: 'ukOs1919MapToggle', row: 'ukOs1919Row' },
@@ -14660,6 +14696,41 @@
 
             })();
 
+            // ── PMTILES PREMIUM SHEETS (helper) ──
+            // Builds the Leaflet layer for a registry definition of
+            // kind 'pmtiles': the definition URL is the archive itself
+            // (Supabase Storage), and the tiles are read out of it with
+            // HTTP Range requests by js/pmtiles-layer.js (vendored
+            // protomaps/pmtiles). Options come from the registry
+            // (tile2dOptions) plus the per-view wiring, exactly like the
+            // L.tileLayer blocks below. If the PMTiles scripts are not
+            // loaded (test rigs that run this file alone), fall back to
+            // an empty grid layer so panes/toggles/coverage still work.
+            var createPmtilesPremiumLayer = function (defId, extra) {
+                var url = DL.url2d(defId);
+                var options = DL.tile2dOptions(defId, extra);
+                options.pmtilesUrl = url;
+                if (window.DetectLabPMTiles && window.DetectLabPMTiles.available &&
+                    typeof window.DetectLabPMTiles.createLayer === 'function') {
+                    return window.DetectLabPMTiles.createLayer(url, options);
+                }
+                if (window.console && console.warn) {
+                    console.warn('[PMTiles] js/pmtiles-layer.js not loaded — ' + defId + ' will draw no tiles');
+                }
+                var EmptyGrid = L.GridLayer.extend({
+                    createTile: function (coords, done) {
+                        var el = document.createElement('img');
+                        el.alt = '';
+                        el.style.display = 'none';
+                        done(undefined, el);
+                        return el;
+                    }
+                });
+                var layer = new EmptyGrid(options);
+                layer._dlDefId = defId;
+                return layer;
+            };
+
             // ── BUCOVINA 1861-1864 (XYZ tiles, JPG, direct din Cloudflare R2) ──
             // Strat premium nou. Spre deosebire de Austrian/Soviet (WMS, geo-spatial.org),
             // sursa e raster XYZ pe R2, la fel ca Josephine Map + — vezi acolo (var _jLayer
@@ -14702,24 +14773,32 @@
                 };
             })();
 
-            // ── HARTA AUSTRO-UNGARĂ 1861-1864 (XYZ tiles, JPG, direct din Cloudflare R2) ──
-            // Strat premium nou. Același pattern ca Bucovina 1861-1864 (mai sus),
-            // dar sursa e subfolderul 1869-1912 din același bucket R2.
+            // ── HARTA AUSTRO-UNGARĂ (arhivă PMTiles, Supabase Storage) ──
+            // Același pattern de toggle ca Bucovina 1861-1864 (mai sus), dar
+            // sursa e acum arhiva PMTiles austro_hungarian_maps_geo.pmtiles —
+            // mozaicul georeferențiat Library of Congress (JPEG, z0–14,
+            // bounds din header-ul arhivei). Vechiul XYZ de pe Cloudflare R2
+            // rămâne în registry ca alt.r2 (rollback + sursa panoului offline).
+            // Tile-urile se citesc din arhivă prin Range requests (vezi
+            // createPmtilesPremiumLayer mai sus și PMTILES_HISTORICAL_MAPS.md).
             (function () {
                 map.createPane('pane_austrohu');
                 map.getPane('pane_austrohu').style.zIndex = 642;
                 map.getPane('pane_austrohu').style.pointerEvents = 'none';
 
                 // Reglabil live din consolă, fără redeploy: window.AUSTROHU_TILE_MAX_NATIVE_Z.
-                // Confirmat empiric: tile-uri există cel puțin până la z13 (ex. 13/4592/2840.jpg).
-                // Dacă apar și la zoom mai mare, crește valoarea aici.
-                window.AUSTROHU_TILE_MAX_NATIVE_Z = (window.AUSTROHU_TILE_MAX_NATIVE_Z !== undefined) ? window.AUSTROHU_TILE_MAX_NATIVE_Z : 13;
+                // Arhiva ajunge până la z14 (header maxZoom).
+                window.AUSTROHU_TILE_MAX_NATIVE_Z = (window.AUSTROHU_TILE_MAX_NATIVE_Z !== undefined) ? window.AUSTROHU_TILE_MAX_NATIVE_Z : 14;
 
-                window._austrohuMapLayer = L.tileLayer(DL.url2d('premium.austro-hungarian'), DL.tile2dOptions('premium.austro-hungarian', {
-                    minZoom: 8, maxZoom: 20,
+                var AUSTROHU_BOUNDS = L.latLngBounds([[40.2459915, 10.3271484], [53.0015623, 28.0151367]]);
+
+                window._austrohuMapLayer = createPmtilesPremiumLayer('premium.austro-hungarian', {
+                    minZoom: 0, maxZoom: 20,
                     maxNativeZoom: window.AUSTROHU_TILE_MAX_NATIVE_Z,
+                    bounds: AUSTROHU_BOUNDS,
+                    dlDefId: 'premium.austro-hungarian',
                     pane: 'pane_austrohu'
-                }));
+                });
 
                 window.toggleAustrohuMap = function (on) {
                     if (on) {
@@ -15082,14 +15161,16 @@
                 };
             })();
 
-            // ── HARTĂ ADMINISTRATIVĂ A GALIȚIEI ȘI LODOMERIEI – 1855 (Tiled Map Service, ArcGIS Online) ──
-            // Strat premium nou. Sursă: serviciu de tile-uri găzduit pe ArcGIS
-            // Online (org. t2AVhHhEnEvHcPF6), public (share level Everyone).
+            // ── HARTĂ ADMINISTRATIVĂ A GALIȚIEI ȘI LODOMERIEI – 1855 (arhivă PMTiles) ──
+            // Strat premium. Sursa e acum arhiva PMTiles Kummerer_1855.pmtiles
+            // (Supabase Storage) — aceeași foaie Kummerer 1855 pe care o servea
+            // serviciul ArcGIS Online (org. t2AVhHhEnEvHcPF6), repachetată ca
+            // arhivă unică; endpoint-ul vechi rămâne în registry ca alt.arcgis.
             // Digitalizare și publicare: Universitatea „Ștefan cel Mare” din
             // Suceava — bukowina1856.eu (credit afișat în ⓘ layer info și în
             // attribution-ul Leaflet al stratului).
-            // LOD-urile native ale serviciului sunt 6-14 (minLOD 6, maxLOD 14);
-            // în afara intervalului, dreptunghiul roșu de acoperire e afișat.
+            // Arhiva conține tile-uri la zoom 1-14 (header); în afara
+            // intervalului, dreptunghiul roșu de acoperire e afișat.
             (function () {
                 map.createPane('pane_galicia1855');
                 map.getPane('pane_galicia1855').style.zIndex = 653;
@@ -15101,12 +15182,13 @@
                 // fullExtent-ul serviciului (Web Mercator -> WGS84): Galiția și Lodomeria.
                 var GALICIA1855_BOUNDS = L.latLngBounds([[46.8116, 18.3937], [50.8713, 26.6844]]);
 
-                window._galicia1855MapLayer = L.tileLayer(DL.url2d('premium.galicia-1855'), DL.tile2dOptions('premium.galicia-1855', {
-                    minZoom: 6, maxZoom: 20,
+                window._galicia1855MapLayer = createPmtilesPremiumLayer('premium.galicia-1855', {
+                    minZoom: 1, maxZoom: 20,
                     maxNativeZoom: window.GALICIA1855_TILE_MAX_NATIVE_Z,
                     bounds: GALICIA1855_BOUNDS,
+                    dlDefId: 'premium.galicia-1855',
                     pane: 'pane_galicia1855'
-                }));
+                });
 
                 window.toggleGalicia1855Map = function (on) {
                     if (on) {
@@ -15125,6 +15207,96 @@
                 window.setGalicia1855MapOpacity = function (val) {
                     document.getElementById('galicia1855MapPct').textContent = val + '%';
                     window._galicia1855MapLayer.setOpacity(val / 100);
+                };
+            })();
+
+            // ── CHARTA PRINCIPATELOR (arhivă PMTiles, Supabase Storage) ──
+            // Strat premium nou. Sursă: arhiva PMTiles
+            // bukowina1856/Charta_Principatelor.pmtiles (JPEG, z1–11), construită
+            // din serviciul ArcGIS Charta_Principatelor găzduit de
+            // Universitatea „Ștefan cel Mare” din Suceava — bukowina1856.eu
+            // (credit afișat în ⓘ layer info și în attribution-ul stratului).
+            // Bounds = header-ul arhivei; în afara z1–11 dreptunghiul roșu
+            // de acoperire preia locul tile-urilor.
+            (function () {
+                map.createPane('pane_chartaPrincipatelor');
+                map.getPane('pane_chartaPrincipatelor').style.zIndex = 668;
+                map.getPane('pane_chartaPrincipatelor').style.pointerEvents = 'none';
+
+                // Reglabil live din consolă, fără redeploy: window.CHARTAPRINCIPATELOR_TILE_MAX_NATIVE_Z.
+                window.CHARTAPRINCIPATELOR_TILE_MAX_NATIVE_Z = (window.CHARTAPRINCIPATELOR_TILE_MAX_NATIVE_Z !== undefined) ? window.CHARTAPRINCIPATELOR_TILE_MAX_NATIVE_Z : 11;
+
+                var CHARTAPRINCIPATELOR_BOUNDS = L.latLngBounds([[42.9138677, 21.4526541], [48.9559323, 30.9714402]]);
+
+                window._chartaPrincipatelorMapLayer = createPmtilesPremiumLayer('premium.charta-principatelor', {
+                    minZoom: 1, maxZoom: 20,
+                    maxNativeZoom: window.CHARTAPRINCIPATELOR_TILE_MAX_NATIVE_Z,
+                    bounds: CHARTAPRINCIPATELOR_BOUNDS,
+                    dlDefId: 'premium.charta-principatelor',
+                    pane: 'pane_chartaPrincipatelor'
+                });
+
+                window.toggleChartaPrincipatelorMap = function (on) {
+                    if (on) {
+                        var histPremToggle = document.getElementById('histPremiumToggle');
+                        if (histPremToggle && !histPremToggle.checked) {
+                            histPremToggle.checked = true;
+                            window.toggleHistPremiumLayer(true);
+                        }
+                        window._chartaPrincipatelorMapLayer.addTo(map);
+                    } else {
+                        map.hasLayer(window._chartaPrincipatelorMapLayer) && map.removeLayer(window._chartaPrincipatelorMapLayer);
+                    }
+                    window.updatePremiumMapCoverageVisibility && window.updatePremiumMapCoverageVisibility();
+                };
+
+                window.setChartaPrincipatelorMapOpacity = function (val) {
+                    document.getElementById('chartaPrincipatelorMapPct').textContent = val + '%';
+                    window._chartaPrincipatelorMapLayer.setOpacity(val / 100);
+                };
+            })();
+
+            // ── HARTA MIEG – BUCOVINA (arhivă PMTiles, Supabase Storage) ──
+            // Strat premium nou. Sursă: arhiva PMTiles bukowina1856/Mieg.pmtiles
+            // (PNG, z1–15), construită din serviciul ArcGIS Mieg găzduit de
+            // Universitatea „Ștefan cel Mare” din Suceava — bukowina1856.eu
+            // (credit afișat în ⓘ layer info și în attribution-ul stratului).
+            // Bounds = header-ul arhivei (footprint-ul foii Bucovina).
+            (function () {
+                map.createPane('pane_mieg');
+                map.getPane('pane_mieg').style.zIndex = 669;
+                map.getPane('pane_mieg').style.pointerEvents = 'none';
+
+                // Reglabil live din consolă, fără redeploy: window.MIEG_TILE_MAX_NATIVE_Z.
+                window.MIEG_TILE_MAX_NATIVE_Z = (window.MIEG_TILE_MAX_NATIVE_Z !== undefined) ? window.MIEG_TILE_MAX_NATIVE_Z : 15;
+
+                var MIEG_BOUNDS = L.latLngBounds([[47.1331195, 24.3843057], [48.8003722, 26.7342476]]);
+
+                window._miegMapLayer = createPmtilesPremiumLayer('premium.mieg', {
+                    minZoom: 1, maxZoom: 20,
+                    maxNativeZoom: window.MIEG_TILE_MAX_NATIVE_Z,
+                    bounds: MIEG_BOUNDS,
+                    dlDefId: 'premium.mieg',
+                    pane: 'pane_mieg'
+                });
+
+                window.toggleMiegMap = function (on) {
+                    if (on) {
+                        var histPremToggle = document.getElementById('histPremiumToggle');
+                        if (histPremToggle && !histPremToggle.checked) {
+                            histPremToggle.checked = true;
+                            window.toggleHistPremiumLayer(true);
+                        }
+                        window._miegMapLayer.addTo(map);
+                    } else {
+                        map.hasLayer(window._miegMapLayer) && map.removeLayer(window._miegMapLayer);
+                    }
+                    window.updatePremiumMapCoverageVisibility && window.updatePremiumMapCoverageVisibility();
+                };
+
+                window.setMiegMapOpacity = function (val) {
+                    document.getElementById('miegMapPct').textContent = val + '%';
+                    window._miegMapLayer.setOpacity(val / 100);
                 };
             })();
 
@@ -15792,6 +15964,8 @@
                 { id: 'kdrGbMapToggle', fnName: 'toggleKdrGbMap' },
                 { id: 'wig100kMapToggle', fnName: 'toggleWig100kMap' },
                 { id: 'galicia1855MapToggle', fnName: 'toggleGalicia1855Map' },
+                { id: 'chartaPrincipatelorMapToggle', fnName: 'toggleChartaPrincipatelorMap' },
+                { id: 'miegMapToggle', fnName: 'toggleMiegMap' },
                 // United Kingdom · Ordnance Survey / Bartholomew (MapTiler / NLS)
                 { id: 'ukOsLondon1893MapToggle', fnName: 'toggleUkOsLondon1893Map' },
                 { id: 'ukOs1919MapToggle', fnName: 'toggleUkOs1919Map' },
