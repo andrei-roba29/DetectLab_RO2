@@ -159,7 +159,6 @@ LAYERS.forEach(function (cfg) {
     const block = mapApp.slice(idx, mapApp.indexOf('},', idx));
     assert.ok(block.indexOf("layerVar: '_" + cfg.key + "MapLayer'") !== -1, cfg.key + ' coverage layerVar');
     assert.ok(new RegExp('coverageMinZoom:\\s*' + cfg.min).test(block), cfg.key + ' coverageMinZoom ' + cfg.min);
-    assert.ok(new RegExp('coverageMaxZoom:\\s*' + cfg.max).test(block), cfg.key + ' coverageMaxZoom ' + cfg.max);
     assert.ok(block.indexOf("label: '" + cfg.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + "'") !== -1 ||
         block.indexOf('label: "' + cfg.name + '"') !== -1, cfg.key + ' coverage label uses the exact display name');
 });
@@ -299,7 +298,7 @@ function runCoverageSim(zoom, key, min, max) {
     const layersOnMap = new Set([layerVar]);
     const shown = new Set();
     const bounds = {};
-    bounds[key] = { layerVar: layerVar, coverageMinZoom: min, coverageMaxZoom: max };
+    bounds[key] = { layerVar: layerVar, coverageMinZoom: min };
     const polygons = {};
     polygons[key] = { added: false };
     polygons[key].addTo = function () { this.added = true; shown.add(key); return this; };
@@ -316,10 +315,10 @@ function runCoverageSim(zoom, key, min, max) {
 }
 
 for (let z = 1; z <= 16; z++) {
-    const expect1919 = z < 1 || z > 14;   // min 1 → never below; rectangle only above z14
+    const expect1919 = z < 1;   // min 1 → never shown once tiles exist
     assert.strictEqual(runCoverageSim(z, 'ukOs1919', 1, 14), expect1919,
         'OS 1919-1947 coverage rectangle at z' + z + ' (expected ' + expect1919 + ')');
-    const expectBaire = z < 5 || z > 12;
+    const expectBaire = z < 5;
     assert.strictEqual(runCoverageSim(z, 'ukBaire1940', 5, 12), expectBaire,
         'Bartholomew Ireland coverage rectangle at z' + z + ' (expected ' + expectBaire + ')');
 }

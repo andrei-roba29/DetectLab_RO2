@@ -94,10 +94,8 @@ assert.match(mapApp, /label:\s*'Harta Transilvaniei 1859'/, 'coverage popup labe
 assert.match(mapApp, /label:\s*'Kummerer \(1855\)'/, 'coverage popup label uses the exact Galicia name');
 assert.match(mapApp, /layerVar:\s*'_transylvania1859MapLayer'/, 'coverage entry wired to the Transylvania layer');
 assert.match(mapApp, /layerVar:\s*'_galicia1855MapLayer'/, 'coverage entry wired to the Galicia layer');
-assert.match(mapApp, /transylvania1859:[\s\S]{0,900}coverageMinZoom:\s*7/, 'Transylvania rectangle hides only from z7');
-assert.match(mapApp, /transylvania1859:[\s\S]{0,900}coverageMaxZoom:\s*14/, 'Transylvania rectangle returns above z14');
-assert.match(mapApp, /galicia1855:[\s\S]{0,900}coverageMinZoom:\s*1/, 'Galicia rectangle hides only from z1');
-assert.match(mapApp, /galicia1855:[\s\S]{0,900}coverageMaxZoom:\s*14/, 'Galicia rectangle returns above z14');
+assert.match(mapApp, /transylvania1859:[\s\S]{0,900}coverageMinZoom:\s*7/, 'Transylvania rectangle hides from z7 up');
+assert.match(mapApp, /galicia1855:[\s\S]{0,900}coverageMinZoom:\s*1/, 'Galicia rectangle hides from z1 up');
 
 // ── 3. UI rows inside PREMIUM → Harti istorice ──────────────────────
 const subStart = html.indexOf('id="histPremiumSubLayers"');
@@ -212,8 +210,8 @@ function runCoverageSim(zoom) {
     const layersOnMap = new Set(['_transylvania1859MapLayer', '_galicia1855MapLayer']);
     const shown = new Set();
     const premiumMapCoverageBounds = {
-        transylvania1859: { layerVar: '_transylvania1859MapLayer', coverageMinZoom: 7, coverageMaxZoom: 14 },
-        galicia1855: { layerVar: '_galicia1855MapLayer', coverageMinZoom: 1, coverageMaxZoom: 14 }
+        transylvania1859: { layerVar: '_transylvania1859MapLayer', coverageMinZoom: 7 },
+        galicia1855: { layerVar: '_galicia1855MapLayer', coverageMinZoom: 1 }
     };
     const premiumMapCoveragePolygons = {
         transylvania1859: { added: false },
@@ -238,11 +236,11 @@ function runCoverageSim(zoom) {
     return shown;
 }
 
-// Transylvania: rectangle below z7 and above z14, hidden for z7..z14.
+// Low-zoom placeholder only: below the first native zoom, never again above it.
 for (let z = 3; z <= 20; z++) {
     const shown = runCoverageSim(z);
-    const expectT = z < 7 || z > 14;
-    const expectG = z < 1 || z > 14;
+    const expectT = z < 7;
+    const expectG = z < 1;
     assert.strictEqual(shown.has('transylvania1859'), expectT,
         'Transylvania red rectangle at z' + z + ' (expected ' + expectT + ')');
     assert.strictEqual(shown.has('galicia1855'), expectG,
@@ -257,5 +255,5 @@ console.log('  ✓ exact names + copyright info popups inside PREMIUM → Harti 
 console.log('  ✓ digitization credit (Universitatea „Ștefan cel Mare” din Suceava · bukowina1856.eu)');
 console.log('    in the ⓘ popup, the Leaflet attribution and the offline-maps descriptions');
 console.log('  ✓ premium gating (group category, master switch, wrapped toggles)');
-console.log('  ✓ red coverage rectangle whenever zoom is outside the available LOD range');
+console.log('  ✓ red coverage rectangle only at low zooms where no tiles exist');
 console.log('OK — bukowina1856 premium historical maps wired correctly.');

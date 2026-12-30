@@ -13258,13 +13258,12 @@
                 },
                 austrohu: {
                     // PMTiles archive header bounds (the Library of Congress
-                    // georeferenced mosaic, whole monarchy): the red
-                    // rectangle replaces the tiles outside z0–14.
+                    // georeferenced mosaic, whole monarchy): tiles start at z0,
+                    // so there is no low-zoom gap for the red rectangle to mark.
                     bounds: [[40.2459915, 10.3271484], [53.0015623, 28.0151367]],
                     label: 'Austro-Ungaria sec. XIX',
                     layerVar: '_austrohuMapLayer',
-                    coverageMinZoom: 0,
-                    coverageMaxZoom: 14
+                    coverageMinZoom: 0
                 },
 
                 moldova1868: {
@@ -13320,7 +13319,8 @@
                     // Rough bounds covering the Banat region in western Romania.
                     bounds: [[44.55, 20.85], [46.35, 22.45]],
                     label: 'Banat 1769-1772',
-                    layerVar: '_banatMapLayer'
+                    layerVar: '_banatMapLayer',
+                    coverageMinZoom: 11
                 },
 
                 walachia: {
@@ -13337,7 +13337,8 @@
                     // (WALACHIA_BOUNDS) și în PREMIUM_VIEWPORT_REGIONS.
                     bounds: [[43.405048, 22.258301], [45.844107, 28.388671]],
                     label: 'Valahia 1855-1859',
-                    layerVar: '_walachiaMapLayer'
+                    layerVar: '_walachiaMapLayer',
+                    coverageMinZoom: 0
                 },
 
                 transylvania1859: {
@@ -13345,13 +13346,13 @@
                     // Siebenburgen_1859). fullExtent-ul serviciului convertit în WGS84.
                     // Digitalizare și publicare: Universitatea „Ștefan cel Mare” din
                     // Suceava — sursă: bukowina1856.eu.
-                    // Tile-urile native există doar la zoom 7-14 (minLOD 7, maxLOD 14),
-                    // deci dreptunghiul roșu de acoperire se arată în afara intervalului.
+                    // Tile-urile native există de la zoom 7 (minLOD 7, maxLOD 14),
+                    // deci dreptunghiul roșu de acoperire se arată doar sub z7;
+                    // peste z14 harta rămâne vizibilă prin scalare, fără chenar.
                     bounds: [[45.2059, 22.2319], [47.7300, 26.7037]],
                     label: 'Harta Transilvaniei 1859',
                     layerVar: '_transylvania1859MapLayer',
-                    coverageMinZoom: 7,
-                    coverageMaxZoom: 14
+                    coverageMinZoom: 7
                 },
 
                 galicia1855: {
@@ -13365,8 +13366,7 @@
                     bounds: [[46.8116, 18.3937], [50.8713, 26.6844]],
                     label: 'Kummerer (1855)',
                     layerVar: '_galicia1855MapLayer',
-                    coverageMinZoom: 1,
-                    coverageMaxZoom: 14
+                    coverageMinZoom: 1
                 },
 
                 chartaPrincipatelor: {
@@ -13377,8 +13377,7 @@
                     bounds: [[42.9138677, 21.4526541], [48.9559323, 30.9714402]],
                     label: 'Charta Principatelor (1864)',
                     layerVar: '_chartaPrincipatelorMapLayer',
-                    coverageMinZoom: 1,
-                    coverageMaxZoom: 11
+                    coverageMinZoom: 1
                 },
 
                 mieg: {
@@ -13390,8 +13389,7 @@
                     bounds: [[47.1331195, 24.3843057], [48.8003722, 26.7342476]],
                     label: 'Mieg (1778)',
                     layerVar: '_miegMapLayer',
-                    coverageMinZoom: 1,
-                    coverageMaxZoom: 15
+                    coverageMinZoom: 1
                 },
 
                 mitteleuropa: {
@@ -13437,71 +13435,64 @@
                 },
 
                 // ── United Kingdom · Ordnance Survey / Bartholomew (MapTiler, National Library of Scotland) ──
-                // coverageMinZoom/MaxZoom = each service's TileJSON zoom window;
-                // outside it the red coverage rectangle replaces the tiles.
+                // coverageMinZoom = each service's first native zoom (TileJSON
+                // minZoom / minLOD); below it the red rectangle marks where the
+                // sheet lies, and it never returns at higher zooms.
                 ukOsLondon1893: {
                     // OS five-foot London (1:1,056), 729 sheets, survey 1891–5.
                     bounds: [[51.347988, -0.370763], [51.6159, 0.1047]],
                     label: 'Ordnance Survey 1893-1896',
                     layerVar: '_ukOsLondon1893MapLayer',
-                    coverageMinZoom: 9,
-                    coverageMaxZoom: 20
+                    coverageMinZoom: 9
                 },
                 ukOs1919: {
                     // UK Ordnance Survey Historical Maps 1919–1947.
                     bounds: [[49.84945588, -9.25728709], [60.89106986, 2.12770424]],
                     label: 'Ordnance Survey Historical Maps 1919-1947',
                     layerVar: '_ukOs1919MapLayer',
-                    coverageMinZoom: 1,
-                    coverageMaxZoom: 14
+                    coverageMinZoom: 1
                 },
                 ukOs10k1888: {
                     // OS County Series six-inch to the mile (1:10,560), 2nd edition.
                     bounds: [[49.852539, -7.793077], [60.894042, 1.790425]],
                     label: 'Ordnance Survey 1888-1913',
                     layerVar: '_ukOs10k1888MapLayer',
-                    coverageMinZoom: 1,
-                    coverageMaxZoom: 17
+                    coverageMinZoom: 1
                 },
                 ukOs25k1937: {
                     // OS Provisional edition 1:25,000 — forerunner of Explorer / Outdoor Leisure.
                     bounds: [[49.79634, -6.48436], [58.718087, 1.856328]],
                     label: 'Ordnance Survey 1937-1961',
                     layerVar: '_ukOs25k1937MapLayer',
-                    coverageMinZoom: 1,
-                    coverageMaxZoom: 16
+                    coverageMinZoom: 1
                 },
                 ukOsHills1885: {
                     // OS one-inch (1:63,360) Revised New Series / Scotland 2nd ed. (Hills).
                     bounds: [[49.767508, -8.208189], [61.003313, 1.885168]],
                     label: "Ordnance Survey, 'Hills' edition, 1885-1903",
                     layerVar: '_ukOsHills1885MapLayer',
-                    coverageMinZoom: 1,
-                    coverageMaxZoom: 16
+                    coverageMinZoom: 1
                 },
                 ukOs63k1955: {
                     // OS One-Inch Seventh Series (1:63,360) — forerunner of Landranger.
                     bounds: [[49.853151, -8.684076], [60.87018, 1.845546]],
                     label: 'Ordnance Survey 1955-1961',
                     layerVar: '_ukOs63k1955MapLayer',
-                    coverageMinZoom: 1,
-                    coverageMaxZoom: 15
+                    coverageMinZoom: 1
                 },
                 ukOs1900s: {
                     // Five seamless OS scales (1:1m–1:10,560), c.1900 — covers GB and the whole of Ireland.
                     bounds: [[49.205882, -14.169172], [61.483786, 4.393046]],
                     label: 'Ordnance Survey 1900s',
                     layerVar: '_ukOs1900sMapLayer',
-                    coverageMinZoom: 1,
-                    coverageMaxZoom: 17
+                    coverageMinZoom: 1
                 },
                 ukBaire1940: {
                     // Bartholomew Quarter-Inch Ireland, published 1940 (WWII-era overview).
                     bounds: [[51.312374, -10.670794], [55.451952, -5.358557]],
                     label: 'UK Bartholomew Ireland 1940s',
                     layerVar: '_ukBaire1940MapLayer',
-                    coverageMinZoom: 5,
-                    coverageMaxZoom: 12
+                    coverageMinZoom: 5
                 },
 
                 vegfpPpi: {
@@ -13570,19 +13561,17 @@
                     var polygon = premiumMapCoveragePolygons[mapKey];
                     var layerVar = premiumMapCoverageBounds[mapKey].layerVar;
                     var sourceLayer = window[layerVar];
-                    // The coverage rectangle is only shown while the sublayer is
-                    // turned on AND the current zoom is outside the range at which
-                    // the layer's real tiles exist. Most premium maps have minZoom 8
-                    // (default); the CORONA 60's layer fetches pass mosaics from z8
-                    // and frames from z12 (like the original atlas), so its rectangle
-                    // hides at 8 (coverageMinZoom: 8). Layers backed by ArcGIS tiled
-                    // services also declare coverageMaxZoom (their maxLOD): above it
-                    // the rectangle reappears to mark the available-range limit.
-                    var tilesBeginZoom = premiumMapCoverageBounds[mapKey].coverageMinZoom || 8;
-                    var tilesEndZoom = premiumMapCoverageBounds[mapKey].coverageMaxZoom;
-                    var outsideRange = currentZoom < tilesBeginZoom ||
-                        (tilesEndZoom !== undefined && currentZoom > tilesEndZoom);
-                    var shouldShow = outsideRange && !!sourceLayer && map.hasLayer(sourceLayer);
+                    // The red "where is this map" rectangle is a LOW-ZOOM
+                    // placeholder only: it appears while the sublayer is on and the
+                    // current zoom is below the first zoom level that has tiles
+                    // (coverageMinZoom, default 8). Once real tiles exist the map
+                    // draws itself — including above the archive/service's native
+                    // max zoom, where Leaflet keeps the sheet visible by scaling the
+                    // last native level — so the rectangle never comes back at higher
+                    // zooms to tint the basemap.
+                    var configuredMinZoom = premiumMapCoverageBounds[mapKey].coverageMinZoom;
+                    var tilesBeginZoom = configuredMinZoom !== undefined ? configuredMinZoom : 8;
+                    var shouldShow = currentZoom < tilesBeginZoom && !!sourceLayer && map.hasLayer(sourceLayer);
                     if (shouldShow) {
                         if (!map.hasLayer(polygon)) {
                             polygon.addTo(map);
@@ -15120,9 +15109,9 @@
             // Suceava — bukowina1856.eu (credit afișat în ⓘ layer info și în
             // attribution-ul Leaflet al stratului).
             // LOD-urile native ale serviciului sunt 7-14 (minLOD 7, maxLOD 14),
-            // deci sub z7 și peste z14 dreptunghiul roșu de acoperire preia
-            // locul tile-urilor (vezi coverageMinZoom / coverageMaxZoom în
-            // premiumMapCoverageBounds).
+            // deci sub z7 dreptunghiul roșu de acoperire arată unde se află harta;
+            // peste z14 foaia rămâne vizibilă prin scalare, fără chenar roșu
+            // (vezi coverageMinZoom în premiumMapCoverageBounds).
             (function () {
                 map.createPane('pane_transylvania1859');
                 map.getPane('pane_transylvania1859').style.zIndex = 652;
@@ -15169,8 +15158,9 @@
             // Digitalizare și publicare: Universitatea „Ștefan cel Mare” din
             // Suceava — bukowina1856.eu (credit afișat în ⓘ layer info și în
             // attribution-ul Leaflet al stratului).
-            // Arhiva conține tile-uri la zoom 1-14 (header); în afara
-            // intervalului, dreptunghiul roșu de acoperire e afișat.
+            // Arhiva conține tile-uri de la zoom 1 (header, până la z14);
+            // sub z1 dreptunghiul roșu de acoperire arată unde se află harta,
+            // iar peste z14 Leaflet scalează ultimul nivel fără chenar roșu.
             (function () {
                 map.createPane('pane_galicia1855');
                 map.getPane('pane_galicia1855').style.zIndex = 653;
@@ -15216,8 +15206,9 @@
             // din serviciul ArcGIS Charta_Principatelor găzduit de
             // Universitatea „Ștefan cel Mare” din Suceava — bukowina1856.eu
             // (credit afișat în ⓘ layer info și în attribution-ul stratului).
-            // Bounds = header-ul arhivei; în afara z1–11 dreptunghiul roșu
-            // de acoperire preia locul tile-urilor.
+            // Bounds = header-ul arhivei; sub z1 dreptunghiul roșu arată unde
+            // se află harta, iar peste z11 Leaflet scalează tile-urile z11 fără
+            // a mai afișa chenarul roșu peste basemap.
             (function () {
                 map.createPane('pane_chartaPrincipatelor');
                 map.getPane('pane_chartaPrincipatelor').style.zIndex = 668;

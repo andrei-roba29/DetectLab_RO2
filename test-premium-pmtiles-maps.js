@@ -171,13 +171,13 @@ for (const fn of ['setAustrohuMapOpacity', 'setGalicia1855MapOpacity', 'setChart
     assert.ok(mapApp.includes('window.' + fn), fn + ' opacity setter exists');
 }
 
-// Coverage rectangles follow the archive header bounds + zoom windows.
+// Coverage rectangles follow the archive header bounds + low-zoom tile windows.
 assert.match(mapApp, /austrohu:\s*\{[^}]*bounds:\s*\[\[40\.2459915,\s*10\.3271484\],\s*\[53\.0015623,\s*28\.0151367\]\]/,
     'austrohu coverage bounds = archive header bounds (whole monarchy)');
-assert.match(mapApp, /austrohu:[\s\S]{0,600}coverageMinZoom:\s*0/, 'austrohu rectangle hides from z0');
-assert.match(mapApp, /austrohu:[\s\S]{0,600}coverageMaxZoom:\s*14/, 'austrohu rectangle returns above z14');
-assert.match(mapApp, /chartaPrincipatelor:[\s\S]{0,800}coverageMaxZoom:\s*11/, 'chartaPrincipatelor rectangle returns above z11');
-assert.match(mapApp, /mieg:[\s\S]{0,800}coverageMaxZoom:\s*15/, 'mieg rectangle returns above z15');
+assert.match(mapApp, /austrohu:[\s\S]{0,600}coverageMinZoom:\s*0/, 'austrohu never has a tile-less low zoom (tiles from z0)');
+assert.match(mapApp, /chartaPrincipatelor:[\s\S]{0,800}coverageMinZoom:\s*1/, 'chartaPrincipatelor rectangle only marks z0 (tiles from z1)');
+assert.match(mapApp, /mieg:[\s\S]{0,800}coverageMinZoom:\s*1/, 'mieg rectangle only marks z0 (tiles from z1)');
+assert.ok(!/coverageMaxZoom/.test(mapApp), 'no high-zoom rectangle reappearance above the native ceiling');
 
 // Country gating for the two genuinely new layers.
 assert.match(mapApp, /premium_chartaPrincipatelor:\s*\['RO',\s*'MD',\s*'UA',\s*'BG'\]/, 'Charta Principatelor countries');
@@ -188,7 +188,7 @@ console.log('  ✓ map-app.js wiring (helper, panes, toggles, coverage, countrie
 
 // ── 3. index.html: scripts + panel rows + info mapping ──────────────
 assert.ok(html.includes('js/vendor/pmtiles.js'), 'index.html loads the vendored pmtiles build');
-assert.ok(html.includes('js/pmtiles-layer.js?v=20261227-pmtiles-names'), 'index.html loads the PMTiles Leaflet adapter');
+assert.ok(html.includes('js/pmtiles-layer.js?v=20261230-coverage-low-zoom'), 'index.html loads the PMTiles Leaflet adapter');
 assert.ok(html.indexOf('js/vendor/pmtiles.js') > html.indexOf('js/leaflet.js'),
     'the pmtiles scripts load after Leaflet');
 assert.ok(html.indexOf('js/pmtiles-layer.js') > html.indexOf('js/vendor/pmtiles.js'),
@@ -253,12 +253,12 @@ console.log('  ✓ layer-panel-rows.js previews (pmtiles pseudo-URLs → blob UR
 
 // ── 8. Service worker: precache + Range passthrough ─────────────────
 const sw = read('sw.js');
-assert.ok(sw.includes('detectlab-v423-pmtiles-names'), 'CACHE_NAME bumped for the PMTiles release');
+assert.ok(sw.includes('detectlab-v424-coverage-low-zoom'), 'CACHE_NAME bumped for the PMTiles release');
 assert.ok(sw.includes("'js/vendor/pmtiles.js'"), 'sw.js pre-caches the vendored pmtiles build');
-assert.ok(sw.includes("'js/pmtiles-layer.js?v=20261227-pmtiles-names'"), 'sw.js pre-caches the PMTiles adapter');
+assert.ok(sw.includes("'js/pmtiles-layer.js?v=20261230-coverage-low-zoom'"), 'sw.js pre-caches the PMTiles adapter');
 for (const asset of ['layer-registry', 'map-app', 'translations', 'subscriptions', 'offline-maps', 'vertical-opacity-control', 'map3d-terrain', 'layer-panel-rows']) {
-    assert.ok(html.includes(`js/${asset}.js?v=20261227-pmtiles-names`), 'index.html retags js/' + asset + '.js for the PMTiles release');
-    assert.ok(sw.includes(`'js/${asset}.js?v=20261227-pmtiles-names'`), 'sw.js pre-caches js/' + asset + '.js with the release tag');
+    assert.ok(html.includes(`js/${asset}.js?v=20261230-coverage-low-zoom`), 'index.html retags js/' + asset + '.js for the PMTiles release');
+    assert.ok(sw.includes(`'js/${asset}.js?v=20261230-coverage-low-zoom'`), 'sw.js pre-caches js/' + asset + '.js with the release tag');
 }
 assert.match(sw, /\\\.pmtiles\$\/i\.test\(requestURL\.pathname\)\s*\)\s*return;/,
     'sw.js passes .pmtiles Range requests straight to the network (never cached)');
