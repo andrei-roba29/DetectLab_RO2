@@ -14,8 +14,8 @@ for (const key of ['imagery', 'topographic', 'terrain']) {
 assert(viewer.includes('root.setArcgisBasemap(basemapSelect.value)'), 'basemap choices still use the shared setter');
 assert(viewer.includes("engine: 'maplibre'"), 'MapLibre 3D remains available');
 for (const [asset, tag] of Object.entries({
-    'js/map3d-terrain.js': '20261227-pmtiles-names',
-    'js/layer-registry.js': '20261227-pmtiles-names',
+    'js/map3d-terrain.js': '20261230-coverage-low-zoom',
+    'js/layer-registry.js': '20261230-coverage-low-zoom',
     'css/map3d-terrain.css': '20261102-report-lidar-window'
 })) {
     const url = asset + '?v=' + tag;

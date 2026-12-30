@@ -1073,6 +1073,11 @@
 //   map-gesturing / distance drags (with a thicker fallback tint), and skip
 //   redundant 250 ms --slider-pct / textContent / aria-valuetext writes plus
 //   sync the Satellite opacity mirror immediately on open.
+// v424: the red coverage/extension rectangle for premium historical maps is
+//   now a low-zoom placeholder only: it shows while the sheet is on and no
+//   tiles exist for the current zoom (z < coverageMinZoom), and never returns
+//   above the native zoom ceiling where Leaflet scales the last tile level.
+//   Scripts retagged so installed PWAs pick up the fix.
 // v423: the four PMTiles premium sheets are renamed (Austro-Ungaria sec. XIX,
 //   Kummerer (1855), Charta Principatelor (1864), Mieg (1778)) with the
 //   requested attributions; scripts retagged only.
@@ -1085,7 +1090,7 @@
 //   .pmtiles requests straight to the network so a partial archive byte
 //   range can never be cached or served by the app shell. Both scripts
 //   join the pre-cache so the installed PWA keeps working offline.
-const CACHE_NAME = 'detectlab-v423-pmtiles-names';
+const CACHE_NAME = 'detectlab-v424-coverage-low-zoom';
 // v346: PWA minimized-window drawer sits level with the "© Leafleet" tag.
 // Raster tiles explicitly downloaded by the user. This cache is separate from
 // the app shell so expiring one offline area never evicts the PWA itself.
@@ -1497,15 +1502,15 @@ const PRECACHE_URLS = [
   'js/translations.js?v=20260811',
   'js/leaflet.js',
   'js/vendor/pmtiles.js',
-  'js/pmtiles-layer.js?v=20261227-pmtiles-names',
-  'js/layer-registry.js?v=20261227-pmtiles-names',
-  'js/map-app.js?v=20261227-pmtiles-names',
-  'js/translations.js?v=20261227-pmtiles-names',
-  'js/subscriptions.js?v=20261227-pmtiles-names',
-  'js/offline-maps.js?v=20261227-pmtiles-names',
-  'js/vertical-opacity-control.js?v=20261227-pmtiles-names',
-  'js/map3d-terrain.js?v=20261227-pmtiles-names',
-  'js/layer-panel-rows.js?v=20261227-pmtiles-names',
+  'js/pmtiles-layer.js?v=20261230-coverage-low-zoom',
+  'js/layer-registry.js?v=20261230-coverage-low-zoom',
+  'js/map-app.js?v=20261230-coverage-low-zoom',
+  'js/translations.js?v=20261230-coverage-low-zoom',
+  'js/subscriptions.js?v=20261230-coverage-low-zoom',
+  'js/offline-maps.js?v=20261230-coverage-low-zoom',
+  'js/vertical-opacity-control.js?v=20261230-coverage-low-zoom',
+  'js/map3d-terrain.js?v=20261230-coverage-low-zoom',
+  'js/layer-panel-rows.js?v=20261230-coverage-low-zoom',
   'js/L.Control.Layers.Tree.min.js',
   'js/L.Control.Locate.min.js',
   'js/leaflet-hash.js',

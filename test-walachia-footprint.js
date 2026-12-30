@@ -67,7 +67,7 @@ for (const z of Object.keys(STORAGE_INDEX).map(Number)) {
 /* The coverage rectangle of the row (premiumMapCoverageBounds, drawn as the red
  * “where is this map” polygon) and the viewport region use the same footprint,
  * and the rectangle is no longer suppressed. */
-const coverageEntry = app.match(/walachia: \{\n[\s\S]*?bounds: \[\[([\d.]+), ([\d.]+)\], \[([\d.]+), ([\d.]+)\]\],\n\s*label: 'Valahia 1855-1859',\n\s*layerVar: '_walachiaMapLayer'\n(\s*)\}/);
+const coverageEntry = app.match(/walachia: \{\n[\s\S]*?bounds: \[\[([\d.]+), ([\d.]+)\], \[([\d.]+), ([\d.]+)\]\],\n\s*label: 'Valahia 1855-1859',\n\s*layerVar: '_walachiaMapLayer',\n\s*coverageMinZoom: 0\n(\s*)\}/);
 assert(coverageEntry, 'premiumMapCoverageBounds.walachia has the footprint and no noCoverageRect');
 assert.deepStrictEqual(coverageEntry.slice(1, 5).map(Number), [south, west, north, east], 'coverage rectangle is the sheet footprint');
 const viewport = app.match(/walachia: \{ RO: \{ bounds: \[\[([\d.]+), ([\d.]+)\], \[([\d.]+), ([\d.]+)\]\], minShare: 0\.55 \} \}/);

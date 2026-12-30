@@ -98,10 +98,10 @@ const skin = read('css/map3d-terrain.css');
 
 const TAG = '20261019-tile-order';              /* MapLibre itself (coveringTiles patch) */
 const TAG_3D = '20261212-historical-shift-3d'; /* mirror + pane-offset compositor */
-const TAG_VIEWER = '20261227-pmtiles-names'; /* viewer (js)                     */
+const TAG_VIEWER = '20261230-coverage-low-zoom'; /* viewer (js)                     */
 const TAG_CSS = '20261102-report-lidar-window';      /* viewer skin (css)              */
 const TAG_FOCUS = '20261102-lidar-disc-zoom-anchor'; /* LiDAR focus (3D, one disc)   */
-const TAG_REGISTRY = '20261227-pmtiles-names';       /* shared registry (historical maps) */
+const TAG_REGISTRY = '20261230-coverage-low-zoom';       /* shared registry (historical maps) */
 
 // ══════════════════════════════════════════════════════════════
 // 1. Static wiring — the viewer must be reachable in the app
